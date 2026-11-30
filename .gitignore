@@ -16,3 +16,4 @@ logs/
 tsconfig.tsbuildinfo
 next-env.d.ts
 .env.deploy
+PREENCHER-segredos.txt

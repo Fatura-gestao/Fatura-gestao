@@ -32,7 +32,8 @@ O worker **não é um servidor ligado 24 h**: o GitHub inicia uma máquina, proc
 |---|---|
 | `DATABASE_URL` | string do Session pooler (passo 1.3) |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | passos 1.2 e 1.4 |
-| `ENCRYPTION_KEY` | `openssl rand -base64 32` — **guarde uma cópia segura**: sem ela as senhas dos clientes não são recuperáveis |
+| `ENCRYPTION_KEY` | gerada em `tools/gerar-chaves.html` — **guarde uma cópia segura** |
+| `RSA_PRIVATE_KEY` | idem (linha única). Abre as senhas que o painel cifra no navegador |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | `smtp.zoho.com` / `465` / `true` |
 | `SMTP_USER` / `SMTP_PASS` | conta Zoho e senha (de aplicativo, se houver 2FA) |
 | `EMAIL_FROM` | o mesmo endereço de `SMTP_USER` (ou alias cadastrado no Zoho) |

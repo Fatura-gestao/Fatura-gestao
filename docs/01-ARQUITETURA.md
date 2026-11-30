@@ -158,14 +158,14 @@ Diferenças em relação à lista sugerida (todas justificadas):
 |---|---|---|
 | 1 | Projeto base + núcleo de domínio testado | ✅ |
 | 2 | Banco: migrations (4), índices de idempotência, `claim_next_job` | ✅ testado em PostgreSQL 16 real |
-| 3 | Autenticação (Supabase Auth + papéis) | ⏳ |
-| 4 | Cadastro de clientes + credenciais cifradas | 🟡 camada de dados pronta (`lib/clients/repo.ts`); falta a tela |
+| 3 | Autenticação (Supabase Auth + papéis + RLS) | ✅ testada em PostgreSQL real; falta contra o Supabase real |
+| 4 | Cadastro de clientes + credenciais cifradas | ✅ (senha cifrada no navegador; "Testar acesso" pelo robô) |
 | 5 | Storage abstrato | ✅ local + Supabase (Supabase só testado contra servidor falso) |
 | 6 | Fila / worker | ✅ concorrência, lease, cancelamento, retentativa com backoff |
 | 7–10 | Playwright: login, navegação, busca, download (ZIP + PDF) | 🟡 testado contra réplica local; **falta validar no site real** |
 | 11 | Processamento (ledger por XML, artefatos ZIP/PDF renomeados, dedupe, storage) | ✅ |
 | 12 | E-mail (SMTP, divisão em partes, idempotência) | ✅ testado contra servidor SMTP real em memória |
-| 13 | **Painel de XMLs** (histórico, enviados, e-mail de destino, arquivos de todos os clientes) | ⏳ **próximo** — desenho e hospedagem em `06-PAINEL-DESENHO.md` (estático em Cloudflare Pages; plano B Netlify) |
+| 13 | **Painel de XMLs** (clientes, execuções, erros com "Tentar novamente", arquivos, e-mail de destino, usuários) | ✅ implementado e testado; **falta o 1º login contra o Supabase real** |
 | 14–15 | Erros / retentativas (backend) | ✅ (falta o botão no painel) |
 | 16 | Cleanup / retenção | ✅ |
 | 17 | Scheduler (regra do dia 02 + feriados) | ✅ |

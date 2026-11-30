@@ -50,6 +50,7 @@ jobs:
       ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
       ENCRYPTION_KEY_VERSION: ${{ secrets.ENCRYPTION_KEY_VERSION }}
       ENCRYPTION_KEY_PREVIOUS: ${{ secrets.ENCRYPTION_KEY_PREVIOUS }}
+      RSA_PRIVATE_KEY: ${{ secrets.RSA_PRIVATE_KEY }}   # abre as senhas cifradas pelo painel (tools/gerar-chaves.html)
       EMAIL_DRIVER: smtp
       EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
       SMTP_HOST: ${{ secrets.SMTP_HOST }}

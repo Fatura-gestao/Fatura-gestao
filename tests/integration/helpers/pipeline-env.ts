@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { simpleParser, type ParsedMail } from "mailparser";
 import type { AddressInfo } from "node:net";
 import { createClient } from "@/lib/clients/repo";
 import { keyRingFromEnv } from "@/lib/crypto/secrets";
+import { encryptPasswordForWorker } from "@/lib/crypto/rsa-web";
 import { SmtpEmailProvider } from "@/lib/email/smtp";
 import type { PipelineDeps } from "@/lib/pipeline/process-job";
 import { enqueueExecution, type EnqueueInput } from "@/lib/queue/jobs";
@@ -54,7 +55,13 @@ export async function setupPipeline(o: { mock?: MockOptions; password?: string }
   const site: MockSite = await startMockSite({ cnpj, accountantEmail: "contab-x@exemplo.test", ...o.mock }); // o ZIP do site traz o CNPJ do cliente no nome
   const smtp = await startSmtp();
   const base = mkdtempSync(join(tmpdir(), "pipe-"));
-  const ring = keyRingFromEnv({ ENCRYPTION_KEY: randomBytes(32).toString("base64") });
+  // par RSA do "painel": a pública cifra no navegador, a privada fica só com o worker
+  const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const publicSpki = rsa.publicKey.export({ type: "spki", format: "der" }).toString("base64");
+  const ring = keyRingFromEnv({
+    ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+    RSA_PRIVATE_KEY: rsa.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+  });
   const storage = new LocalStorage(join(base, "storage"));
   const clientId = await createClient(db.pool, {
     name: "Cliente X", cnpj, accountingEmail: "contab-x@exemplo.test",
@@ -68,6 +75,12 @@ export async function setupPipeline(o: { mock?: MockOptions; password?: string }
   };
   return {
     pool: db.pool, site, smtp, storage, deps, clientId, base,
+    /** Troca a senha do cliente por uma cifrada "no navegador" (rsa1:), como o painel faz. */
+    setRsaPassword: async (plain: string) => {
+      const enc = await encryptPasswordForWorker(plain, publicSpki);
+      await db.pool.query("update client_credentials set encrypted_password=$2 where client_id=$1", [clientId, enc]);
+      return enc;
+    },
     enqueue: (over: Partial<EnqueueInput> = {}) =>
       enqueueExecution(db.pool, { clientId, year: 2026, month: 11, periodStart: "2026-11-01", periodEnd: "2026-11-30", ...over }),
     run: () => runWorker(deps, { concurrency: 2, pollMs: 30, exitWhenIdle: true }),

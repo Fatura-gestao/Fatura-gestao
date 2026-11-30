@@ -27,12 +27,32 @@ bash scripts/setup-github.sh SEU-USUARIO/xml-automation --private              #
 ```
 Sem o GitHub CLI: *Settings → Secrets and variables → Actions → New repository secret*, um por um (nomes na tabela de `04-DEPLOY-GRATUITO.md`).
 
-## 4. Supabase (≈ 5 min)
-Conta (pode entrar com o GitHub) → novo projeto (região **South America (São Paulo)**) → Storage: bucket **privado** `xmls` →
-*Connect*: string do **Session pooler** (`DATABASE_URL`) → *Settings → API*: `SUPABASE_URL` e `service_role`.
-As migrations são aplicadas sozinhas pelo workflow. Guia: `04-DEPLOY-GRATUITO.md`.
+## 4. Chaves de segurança (2 minutos, sem instalar nada)
+Dê duplo clique em **`tools/gerar-chaves.html`** (abre no navegador; funciona **sem internet** e não envia nada). Clique em *Gerar chaves* e copie:
+| Item da página | Vai para |
+|---|---|
+| 1) `ENCRYPTION_KEY` | segredo do GitHub (ficha `PREENCHER-segredos.txt`) |
+| 2/4) `RSA_PRIVATE_KEY` (use a **linha única**) | segredo do GitHub (ficha) — **secreta** |
+| 3) `VITE_PASSWORD_PUBLIC_KEY` | variável do painel na Cloudflare/Netlify (passo 6) — é pública |
 
-## 5. Cloudflare Pages (quando o painel estiver pronto)
-Conta Cloudflare → *Workers & Pages → Create → Pages → Connect to Git* → o repositório → comando de build e pasta de saída (definidos na fase do painel) →
-variáveis `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (a chave **anon** é pública por desenho; quem protege os dados são as regras RLS do banco).
-Fallback: Netlify (mesmo build). Detalhes em `06-PAINEL-DESENHO.md`.
+**Guarde uma cópia segura** das chaves 1 e 2 (gerenciador de senhas). Sem elas, as senhas de clientes já cadastradas não podem ser abertas.
+
+## 5. Supabase (≈ 10 min)
+1. Conta (pode entrar com o GitHub) → novo projeto, região **South America (São Paulo)**. Guarde a senha do banco.
+2. **Storage** → *New bucket* → nome **`xmls`**, **privado** (o nome precisa ser exatamente `xmls`).
+3. **Authentication → Sign In / Providers → Email**: **desligue "Allow new users to sign up"** (só entra quem você criar) e mantenha *Confirm email* desligado, se quiser criar usuários já confirmados.
+4. **Connect** → string do **Session pooler** → `DATABASE_URL`. **Project Settings → API** → `SUPABASE_URL`, a chave **anon** (vai no painel) e a **service_role** (só no robô — **nunca** no painel).
+5. Preencha `PREENCHER-segredos.txt` e cadastre os segredos no GitHub (passo 3). Rode o workflow **worker** uma vez: ele **cria as tabelas** (migrations) sozinho.
+6. **Primeiro administrador** (depois do passo 5):
+   - *Authentication → Users → Add user → Create new user*: seu e-mail e uma senha, marcando **Auto Confirm User**.
+   - *SQL Editor* → rode: `select bootstrap_admin('seu@email.com');`
+   - Pronto: esse e-mail entra no painel como **administrador**. Os demais usuários você autoriza dentro do painel (menu **Usuários**) depois de criar o login deles no Supabase.
+   *(Alternativa com Node instalado: `npm run admin:create -- seu@email.com`.)*
+
+## 6. Cloudflare Pages — o painel (≈ 5 min)
+*Workers & Pages → Create → Pages → Connect to Git* → o repositório →
+- **Build command:** `npm run build:panel`  ·  **Build output directory:** `dist`  ·  **Node:** 22 (variável `NODE_VERSION=22`)
+- **Variáveis de ambiente:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (chave **anon**), `VITE_PASSWORD_PUBLIC_KEY` (item 3 do passo 4), `VITE_STORAGE_BUCKET=xmls`.
+
+Fallback **Netlify**: *Add new site → Import from Git*; o arquivo `netlify.toml` já traz o comando e a pasta. As variáveis são as mesmas.
+⚠ A chave **service_role** e a **RSA_PRIVATE_KEY** jamais entram aqui. (Há um teste que verifica que o site publicado não as contém.)

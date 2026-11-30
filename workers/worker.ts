@@ -25,7 +25,7 @@ export async function runWorker(deps: PipelineDeps, opts: WorkerOptions): Promis
   while (!opts.signal?.aborted) {
     let claimed = false;
     if (running.size < opts.concurrency) {
-      const job = await claimNextJob(deps.pool, deps.workerId, lease, ["COLLECT"]);
+      const job = await claimNextJob(deps.pool, deps.workerId, lease, ["COLLECT", "TEST_ACCESS"]);
       if (job) {
         claimed = true;
         const p: Promise<void> = processJob(deps, job)
@@ -37,7 +37,7 @@ export async function runWorker(deps: PipelineDeps, opts: WorkerOptions): Promis
     if (!claimed) {
       if (opts.exitWhenIdle && running.size === 0) {
         // ainda há job aguardando (ex.: backoff de retentativa)? então não encerra
-        const { rows } = await deps.pool.query("select exists(select 1 from jobs where status in ('PENDING','RETRY') and type='COLLECT') as pending");
+        const { rows } = await deps.pool.query("select exists(select 1 from jobs where status in ('PENDING','RETRY') and type in ('COLLECT','TEST_ACCESS')) as pending");
         if (!rows[0].pending) break;
       }
       await Promise.race([sleep(opts.pollMs), ...running]);

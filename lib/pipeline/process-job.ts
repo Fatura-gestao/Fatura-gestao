@@ -16,6 +16,10 @@ import type { EmailProvider } from "@/lib/email/types";
 import { makeLogger, type Logger } from "@/lib/logger/db-logger";
 import { DEFAULT_BACKOFF, computeBackoffMs, shouldRetry, type BackoffConfig } from "@/lib/queue/backoff";
 import { finishJob, heartbeat, retryJob, type JobRow } from "@/lib/queue/jobs";
+import { login } from "@/automation/login/login";
+import { withIsolatedPage } from "@/automation/browser/context";
+import { DEFAULT_TIMEOUTS } from "@/automation/types";
+import { redact } from "@/lib/logger/redact";
 import { sha256File } from "@/lib/hash/sha256";
 import { buildStoragePath } from "@/lib/storage/paths";
 import { repackIntoParts } from "./repack";
@@ -51,6 +55,7 @@ const STAGE_OF_STEP = (step: string): Stage | null =>
  */
 export async function processJob(deps: PipelineDeps, job: JobRow): Promise<void> {
   const { pool } = deps;
+  if (job.type === "TEST_ACCESS" && job.client_id) return processTestAccess(deps, job);
   if (job.type !== "COLLECT" || !job.execution_id) {
     await finishJob(pool, job, deps.workerId, "FAILED", { code: "UNKNOWN", stage: "PROCESSING_ERROR", message: `Tipo de job não suportado: ${job.type}` });
     return;
@@ -386,5 +391,29 @@ async function handleFailure(deps: PipelineDeps, client: ClientRuntime, exec: an
     await pool.query(`update competencies set status='FAILED' where id=$1 and status <> 'SENT'`, [exec.competency_id]);
     await finishJob(pool, job, deps.workerId, "FAILED", err);
     await log.error("EXECUTION_FAILED", `sem mais tentativas: ${c.code}`, errStage);
+  }
+}
+
+// ─────────────────────────── "Testar acesso" (§35) ───────────────────────────
+/** Abre o navegador, faz login e informa o resultado no cadastro. Nunca expõe a senha; não retenta (evita bloquear a conta). */
+async function processTestAccess(deps: PipelineDeps, job: JobRow): Promise<void> {
+  const { pool } = deps;
+  const client = await loadClientRuntime(pool, job.client_id!, deps.ring);
+  const log = makeLogger(pool, { clientId: client.id, jobId: job.id, secrets: [client.password] });
+  const t = { ...DEFAULT_TIMEOUTS, ...deps.timeouts };
+  try {
+    await log.info("TEST_ACCESS_STARTED", undefined, "LOGIN");
+    const r = await withIsolatedPage({ headless: deps.headless, timeouts: t }, (page) =>
+      login(page, { baseUrl: client.systemUrl, username: client.username, password: client.password, timeoutMs: t.loginMs }));
+    const label = r.environment === "HOMOLOGACAO" ? "Homologação" : r.environment === "PRODUCAO" ? "Produção" : "ambiente não identificado";
+    await pool.query("update client_credentials set last_test_at=now(), last_test_status='OK', last_test_message=$2 where client_id=$1", [client.id, `Acesso OK (${label})`]);
+    await finishJob(pool, job, deps.workerId, "SUCCESS");
+    await log.info("TEST_ACCESS_OK", `Acesso OK (${label})`, "LOGIN");
+  } catch (raw) {
+    const c = classifyError(raw);
+    const msg = redact(`${c.code}: ${c.message}`, [client.password]);
+    await pool.query("update client_credentials set last_test_at=now(), last_test_status='FAILED', last_test_message=$2 where client_id=$1", [client.id, msg]);
+    await finishJob(pool, job, deps.workerId, "FAILED", { code: c.code, stage: c.stage, message: msg });
+    await log.error("TEST_ACCESS_FAILED", msg, c.stage);
   }
 }

@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { constants, createCipheriv, createDecipheriv, privateDecrypt, randomBytes } from "node:crypto";
 
 /**
  * Criptografia de credenciais: AES-256-GCM, formato "v<versão>:<iv>:<tag>:<dados>" (base64url).
@@ -8,7 +8,12 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 const ALGO = "aes-256-gcm";
 const IV_BYTES = 12;
 
-export type KeyRing = { current: number; keys: Record<number, Buffer> };
+export type KeyRing = {
+  current: number;
+  keys: Record<number, Buffer>;
+  /** Chave privada RSA (PEM PKCS#8): decifra senhas cifradas no navegador ("rsa1:"). Só o worker a tem. */
+  rsaPrivateKey?: string;
+};
 
 export function parseKey(b64: string): Buffer {
   const key = Buffer.from(b64, "base64");
@@ -32,7 +37,8 @@ export function keyRingFromEnv(env: Record<string, string | undefined> = process
     if (!v || !k) throw new Error("ENCRYPTION_KEY_PREVIOUS inválida (esperado versao:base64,...)");
     keys[Number(v)] = parseKey(k);
   }
-  return { current, keys };
+  const pem = env.RSA_PRIVATE_KEY?.trim();
+  return { current, keys, rsaPrivateKey: pem ? pem.replace(/\\n/g, "\n") : undefined };
 }
 
 export function encryptSecret(plain: string, ring: KeyRing): string {
@@ -46,6 +52,13 @@ export function encryptSecret(plain: string, ring: KeyRing): string {
 }
 
 export function decryptSecret(payload: string, ring: KeyRing): string {
+  if (payload.startsWith("rsa1:")) {
+    if (!ring.rsaPrivateKey) throw new Error("Senha cifrada no painel (rsa1) mas RSA_PRIVATE_KEY não está configurada");
+    return privateDecrypt(
+      { key: ring.rsaPrivateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" },
+      Buffer.from(payload.slice(5), "base64url"),
+    ).toString("utf8");
+  }
   const parts = payload.split(":");
   if (parts.length !== 4 || !parts[0]!.startsWith("v")) throw new Error("Formato de segredo inválido");
   const version = Number(parts[0]!.slice(1));
@@ -58,6 +71,7 @@ export function decryptSecret(payload: string, ring: KeyRing): string {
 }
 
 export function secretKeyVersion(payload: string): number {
+  if (payload.startsWith("rsa1:")) return 1;
   return Number(payload.split(":")[0]!.slice(1));
 }
 

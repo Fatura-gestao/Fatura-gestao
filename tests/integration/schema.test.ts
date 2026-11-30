@@ -14,7 +14,7 @@ describe("migrations", () => {
   it("são idempotentes e protegidas contra edição", async () => {
     expect(await migrate(db.url, () => {})).toEqual([]);
     const { rows } = await pool.query("select count(*)::int n from schema_migrations");
-    expect(rows[0].n).toBe(6);
+    expect(rows[0].n).toBe(7);
   });
   it("RLS ligado em todas as tabelas de negócio", async () => {
     const { rows } = await pool.query(

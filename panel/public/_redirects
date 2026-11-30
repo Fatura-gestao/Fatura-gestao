@@ -1,0 +1,2 @@
+# Netlify: qualquer rota cai no index.html (o painel usa rotas com # e funciona sem isto; fica por segurança)
+/*    /index.html   200

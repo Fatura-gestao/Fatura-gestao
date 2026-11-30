@@ -21,7 +21,7 @@ for a in "$@"; do
 done
 
 ENV_FILE="${ENV_FILE:-.env.deploy}"
-REQUIRED=(DATABASE_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY STORAGE_BUCKET ENCRYPTION_KEY SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS EMAIL_FROM)
+REQUIRED=(DATABASE_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY STORAGE_BUCKET ENCRYPTION_KEY RSA_PRIVATE_KEY SMTP_HOST SMTP_PORT SMTP_SECURE SMTP_USER SMTP_PASS EMAIL_FROM)
 OPTIONAL=(ENCRYPTION_KEY_VERSION ENCRYPTION_KEY_PREVIOUS)
 
 [ -f "$ENV_FILE" ] || { echo "Arquivo $ENV_FILE não encontrado (copie .env.deploy.example)."; exit 1; }
@@ -52,6 +52,9 @@ if [ "$(printf %s "${V[ENCRYPTION_KEY]}" | base64 -d 2>/dev/null | wc -c)" != "3
   echo "ENCRYPTION_KEY precisa ser 32 bytes em base64 (gere com: openssl rand -base64 32)"; exit 1
 fi
 
+rsa="${V[RSA_PRIVATE_KEY]//\\n/$'\n'}"
+case "$rsa" in "-----BEGIN PRIVATE KEY-----"*) ;; *) echo "RSA_PRIVATE_KEY inválida: gere em tools/gerar-chaves.html e use a versão em UMA linha (com \\n)"; exit 1;; esac
+
 SECRETS=("${REQUIRED[@]}"); for k in "${OPTIONAL[@]}"; do [ -n "${V[$k]:-}" ] && SECRETS+=("$k"); done
 echo "Repositório: $REPO ($VIS) | segredos a cadastrar (${#SECRETS[@]}): ${SECRETS[*]}"
 if [ "$DRY" = 1 ]; then echo "[dry-run] nada foi criado nem enviado."; exit 0; fi
@@ -70,7 +73,8 @@ else
 fi
 
 for k in "${SECRETS[@]}"; do
-  printf %s "${V[$k]}" | gh secret set "$k" --repo "$REPO"   # via stdin: o valor não aparece em argumentos nem em logs
+  val="${V[$k]}"; [ "$k" = "RSA_PRIVATE_KEY" ] && val="$rsa"
+  printf %s "$val" | gh secret set "$k" --repo "$REPO"   # via stdin: o valor não aparece em argumentos nem em logs
 done
 echo "✓ ${#SECRETS[@]} segredos cadastrados em $REPO"
 

@@ -1,0 +1,8 @@
+# Plano B de hospedagem do painel (Netlify). No Cloudflare Pages use as mesmas configurações pelo painel deles:
+#   Build command: npm run build:panel     Output directory: dist
+#   Variáveis: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_PASSWORD_PUBLIC_KEY
+[build]
+  command = "npm ci && npm run build:panel"
+  publish = "dist"
+[build.environment]
+  NODE_VERSION = "22"

@@ -60,7 +60,11 @@ Screenshots: `ERRORS_DIR/<cliente>/<execução>/<etapa>.png` (caminho também em
 
 ## 4. Operação
 ```bash
-npm run db:migrate        # aplica migrations
+npm run db:migrate        # aplica migrations (fora do Supabase cria um stub mínimo do schema auth)
+npm run panel:dev         # painel local (precisa das variáveis VITE_* no .env)
+npm run build:panel       # gera o site estático em dist/
+npm run health            # banco, fila, storage e e-mail
+npm run admin:create -- seu@email.com   # primeiro administrador (ou SQL: select bootstrap_admin('...'))
 npm run worker            # consome a fila (precisa de Chromium; ver README)
 npm run scheduler         # um "tick": enfileira o que é do dia (rodar a cada 15–60 min)
 npm run cleanup           # exclui arquivos vencidos (rodar 1×/dia)
@@ -70,6 +74,6 @@ Alternativa ao `npm run scheduler`: chamar `GET /api/cron/tick` com `Authorizati
 ## 5. Pendências
 1. **Seletores no site real** — `npm run smoke` (somente leitura) num ambiente com acesso, ou colar o HTML dos campos. Até lá, a automação só foi testada contra a réplica local feita a partir dos prints/vídeo.
 2. **E-mail (Zoho)** — SMTP pronto e testado contra servidores reais em memória. Falta validar com o Zoho: `.env` + `npm run email:test -- --to seu@email`. Cuidados: `EMAIL_FROM` = conta autenticada (ou alias); limites diários/tamanho do plano; limites compartilhados se for a mesma conta do sistema Fatura; senha de aplicativo se houver 2FA.
-3. **Painel de XMLs + login de usuários (Fases 3 e 13)** — **confirmado como obrigatório**; é a próxima fase. O backend já existe. Desenho e hospedagem (Cloudflare Pages, plano B Netlify) em `06-PAINEL-DESENHO.md`.
+3. ✅ **Painel de XMLs + login** — implementado (`06-PAINEL-DESENHO.md`). Falta o primeiro login contra um Supabase real e o deploy (Cloudflare Pages / Netlify).
 4. ✅ **E-mail da contabilidade:** implementado — lido de *Dados do contador* (`/escritorio`), com fallback no cadastro e aviso de divergência. Também registra se **"Envio Xml automático"** está ligado (risco de duplicidade com o envio do próprio sistema do cliente).
 5. **Deploy gratuito** — workflows prontos (`04-DEPLOY-GRATUITO.md`); falta criar Supabase/GitHub e validar: se o GitHub agenda em repositório privado gratuito, se o site aceita IP de datacenter, e o volume real de minutos.

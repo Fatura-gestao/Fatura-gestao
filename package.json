@@ -7,33 +7,40 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "worker": "tsx --env-file-if-exists=.env workers/main.ts",
     "scheduler": "tsx --env-file-if-exists=.env jobs/scheduler-main.ts",
     "cleanup": "tsx --env-file-if-exists=.env jobs/cleanup-main.ts",
-    "test": "vitest run --project unit",
+    "test": "vitest run --project unit --project panel",
     "test:integration": "bash scripts/with-test-db.sh vitest run --project integration",
     "test:e2e": "vitest run --project e2e",
     "smoke": "tsx --env-file-if-exists=.env scripts/smoke-real.ts",
     "email:test": "tsx --env-file-if-exists=.env scripts/test-email.ts",
     "ci:tick": "tsx --env-file-if-exists=.env scripts/ci-tick.ts",
-    "worker:once": "tsx --env-file-if-exists=.env workers/main.ts --once"
+    "worker:once": "tsx --env-file-if-exists=.env workers/main.ts --once",
+    "panel:dev": "vite",
+    "build:panel": "vite build",
+    "panel:preview": "vite preview",
+    "test:panel": "vitest run --project panel",
+    "health": "tsx --env-file-if-exists=.env scripts/health.ts",
+    "admin:create": "tsx --env-file-if-exists=.env scripts/create-admin.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.3",
-    "next": "^16.4.6",
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "playwright": "1.63.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
     "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",
@@ -41,10 +48,13 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@types/smtp-server": "^3.5.13",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
     "mailparser": "^3.15.0",
     "smtp-server": "^3.21.7",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.1"
   }
 }

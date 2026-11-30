@@ -12,12 +12,35 @@ import { dbSslFromEnv } from "../lib/database/ssl";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "db", "migrations");
 
+/**
+ * Fora do Supabase (banco local/CI) não existe o schema `auth`. Cria o mínimo que as migrations do painel usam:
+ * papéis anon/authenticated, auth.users e auth.uid() (lê o claim "sub" como o Supabase faz). No Supabase real: nada é criado.
+ */
+async function ensureAuthStub(client: pg.Client, log: (m: string) => void) {
+  const { rows } = await client.query("select to_regnamespace('auth') is not null as ok");
+  if (rows[0].ok) return;
+  log("schema auth ausente (banco fora do Supabase): criando stub mínimo");
+  await client.query(`
+    do $$ begin
+      if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+      if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
+    end $$;
+    create schema auth;
+    create table auth.users (id uuid primary key default gen_random_uuid(), email text unique);
+    create function auth.uid() returns uuid language sql stable as $f$
+      select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                      nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid $f$;
+    grant usage on schema auth to anon, authenticated;
+    grant usage on schema public to anon, authenticated;`);
+}
+
 export async function migrate(databaseUrl: string, log: (m: string) => void = console.log): Promise<string[]> {
   const client = new pg.Client({ connectionString: databaseUrl, ssl: dbSslFromEnv(process.env) });
   await client.connect();
   const applied: string[] = [];
   try {
     await client.query("select pg_advisory_lock(727274)");
+    await ensureAuthStub(client, log);
     await client.query(`create table if not exists schema_migrations (
       name text primary key, checksum text not null, applied_at timestamptz not null default now())`);
     const done = new Map<string, string>(

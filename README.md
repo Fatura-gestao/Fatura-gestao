@@ -2,17 +2,17 @@
 
 Coleta XMLs no `app.faturagestao.com.br` (Playwright), organiza por cliente/competência, envia por e-mail à contabilidade e apaga os arquivos após a retenção, mantendo o histórico.
 
-> **Status:** pipeline completo funcionando de ponta a ponta contra réplica local (login → coleta ZIP+PDF → storage → e-mail → histórico → retentativa → cleanup → scheduler). **Faltam:** validar seletores no site real, o **painel de XMLs** com login e a criação das contas do deploy gratuito (`docs/04-DEPLOY-GRATUITO.md`). Veja `docs/03-REGRAS-CONFIRMADAS-E-OPERACAO.md`. (base + banco + núcleo de domínio testado). Veja `docs/01-ARQUITETURA.md` para arquitetura, riscos, decisões pendentes e o plano por fases.
+> **Status:** pipeline completo funcionando de ponta a ponta contra réplica local (login → coleta ZIP+PDF → storage → e-mail → histórico → retentativa → cleanup → scheduler). **Painel de XMLs implementado.** **Faltam** (dependem de contas/acesso externo): validar os seletores no site real, o 1º login contra o Supabase real e o deploy (`docs/04-DEPLOY-GRATUITO.md`, `docs/05-CRIAR-CONTAS.md`). Veja `docs/03-REGRAS-CONFIRMADAS-E-OPERACAO.md`. (base + banco + núcleo de domínio testado). Veja `docs/01-ARQUITETURA.md` para arquitetura, riscos, decisões pendentes e o plano por fases.
 
 ## Stack
-Next.js + TypeScript · PostgreSQL (Supabase) · Playwright · fila no próprio Postgres (`FOR UPDATE SKIP LOCKED`).
+Painel estático (Vite + React + TypeScript) + TypeScript · PostgreSQL (Supabase) · Playwright · fila no próprio Postgres (`FOR UPDATE SKIP LOCKED`).
 
 ## Instalar e rodar
 ```bash
 npm install
 cp .env.example .env          # preencha os valores (nunca versione o .env)
 npm run db:migrate            # aplica db/migrations/*.sql
-npm run dev                   # painel em http://localhost:3000
+npm run panel:dev             # painel em http://localhost:5173 (precisa das variáveis VITE_*)
 ```
 
 ## Testes
