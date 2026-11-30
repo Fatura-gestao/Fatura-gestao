@@ -1,0 +1,79 @@
+import type { Page, Locator } from "playwright";
+
+/**
+ * TODOS os seletores do site externo ficam aqui (§65). Se o site mudar, só este arquivo muda.
+ *
+ * Origem: prints do fluxo real (texto visível dos rótulos/botões). Preferência por papel+nome acessível
+ * e rótulo (resistem a mudança de CSS). Os `.or(...)` são fallbacks.
+ *
+ * ⚠ STATUS: ainda NÃO validados contra o HTML real do site (o ambiente de desenvolvimento não alcança o
+ * domínio). Validar com `npm run smoke` num ambiente com acesso, ou colando o HTML dos campos.
+ *
+ * ⛔ DE PROPÓSITO não existem seletores para "Enviar todos os arquivos" nem "Enviar Arquivos de XML …":
+ * a automação NUNCA deve clicar neles (Enviar dispara e-mail pelo sistema do cliente).
+ * Há um teste que garante que esses textos não aparecem em código de clique.
+ * "Gerar PDF" É usado: abre o "Relatório de XMLs" (HTML) que é convertido em PDF (visto no vídeo do fluxo).
+ */
+const btn = (p: Page, name: string | RegExp): Locator =>
+  p.getByRole("button", { name }).or(p.getByRole("link", { name })).first();
+
+export const sel = {
+  login: {
+    user: (p: Page) =>
+      p.getByLabel("Login", { exact: true }).or(p.locator('input[type="email"], input[name="login"], input[name="email"], input[name="username"]')).first(),
+    password: (p: Page) => p.getByLabel("Senha", { exact: true }).or(p.locator('input[type="password"]')).first(),
+    remember: (p: Page) => p.getByLabel("Lembrar-me"),
+    submit: (p: Page) => p.getByRole("button", { name: "Login", exact: true }),
+    /** Texto exato visto no print 1. */
+    invalidCredentials: (p: Page) => p.getByText(/Credencial\(s\) incorreta\(s\)/i).first(),
+    /** CAPTCHA / 2FA: nunca burlar — só detectar (§64). Heurística, não vista nos prints. */
+    captcha: (p: Page) => p.locator('iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"], .g-recaptcha, .h-captcha, .cf-turnstile').first(),
+    twoFactor: (p: Page) =>
+      p.locator('input[autocomplete="one-time-code"]').or(p.getByText(/c[óo]digo de verifica[çc][ãa]o|autentica[çc][ãa]o em dois fatores/i)).first(),
+  },
+  /** Cabeçalho exibido após o login (prints 2–5). Usado para provar "autenticado". */
+  header: {
+    environment: (p: Page) => p.getByText(/Ambiente:\s*(Produ|Homolog)/i).first(),
+    company: (p: Page) => p.getByText(/^\s*Empresa:/i).first(),
+  },
+  /** Configurações → Dados do contador (`/escritorio`, visto na barra de status do print). */
+  accountant: {
+    path: "/escritorio",
+    /** Campo que prova que a tela abriu (rótulo exatamente como no print: "Razao Social"). */
+    anchor: (p: Page) => p.getByLabel(/Raz[aã]o Social/i).first(),
+    email: (p: Page) => p.getByLabel("Email", { exact: true }).first(),
+    /** Chave "Envio Xml automático": se LIGADA, o sistema do cliente também envia os XMLs ao contador. */
+    autoSend: (p: Page) => p.getByLabel(/Envio Xml autom[aá]tico/i).or(p.locator('label:has-text("Envio Xml") input[type="checkbox"]')).first(),
+  },
+  /** Pop-up que cobre a tela após o login (vídeo): "Atenção — Realize o pagamento do plano, faltam N dia(s)…". */
+  modal: {
+    planWarning: (p: Page) => p.getByText(/Realize o pagamento do plano/i).first(),
+    later: (p: Page) => p.getByRole("button", { name: /Ver depois/i }).first(),
+  },
+  menu: {
+    settings: (p: Page) => p.getByText("Configurações", { exact: true }).first(),
+    sendXml: (p: Page) => p.getByText("Enviar XML", { exact: true }).first(), // print 2 (link /enviarXml)
+  },
+  xml: {
+    path: "/enviarXml", // confirmado na barra de status do print 2
+    heading: (p: Page) => p.getByText(/ENVIAR XML PARA O ESCRIT[ÓO]RIO/i).first(),
+    dateStart: (p: Page) => p.getByLabel("Data Inicial").first(),
+    dateEnd: (p: Page) => p.getByLabel("Data Final").first(),
+    state: (p: Page) => p.getByLabel("Estado").or(p.locator("select")).first(),
+    search: (p: Page) => btn(p, "Buscar Arquivos"),
+    empty: (p: Page) => p.getByText(/Nenhum arquivo encontrado/i).first(),
+    /** Uma seção por tipo de documento: "Total de arquivos de NFe|NFCe|Compra fiscal: N". */
+    totals: (p: Page) => p.getByText(/Total de arquivos de/i),
+    /** "NFCe: Exibindo os primeiros 200 registros de um total de 714…" */
+    truncationBanner: (p: Page) => p.getByText(/Exibindo os primeiros/i).first(),
+    generatePdf: (p: Page) => btn(p, "Gerar PDF"),
+    cancelledBanner: (p: Page) => p.getByText(/Filtrando os documentos cancelados/i).first(), // print 6
+    downloadAll: (p: Page) => btn(p, "Baixar todos os arquivos"),
+    /** Células das linhas (as colunas variam por tipo: ORIGEM/ID, NFCE, CLIENTE, VALOR, CHAVE, DATA…). */
+    cells: (p: Page) => p.locator("td"),
+  },
+  /** Página aberta por "Gerar PDF": "Relatório de XMLs" (HTML) com botão "Imprimir / Salvar como PDF". */
+  report: {
+    heading: (p: Page) => p.getByText(/Relat[óo]rio de XMLs/i).first(),
+  },
+} as const;

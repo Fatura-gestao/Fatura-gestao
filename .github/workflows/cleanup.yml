@@ -1,0 +1,28 @@
+# Exclui os arquivos físicos (ZIP/PDF) após o prazo de retenção; o histórico fica no banco.
+name: cleanup
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # diário, 06:17 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DB_SSL: require
+      STORAGE_DRIVER: supabase
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run cleanup

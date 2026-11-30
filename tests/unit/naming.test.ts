@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { artifactFileName } from "@/lib/domain/naming";
+import { cnpjFromZipName, parsePlanExpiry, parseTotalSections, parseTruncationBanner, sumTotals } from "@/automation/parsers";
+
+describe("nome final dos arquivos (pedido do usuário)", () => {
+  it("Empresa - MM-AAAA - Autorizado|Cancelado", () => {
+    expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "APROVADO", ext: "zip" })).toBe("SUPERMERCADO EXEMPLO LTDA - 10-2026 - Autorizado.zip");
+    expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "CANCELADO", ext: "pdf" })).toBe("SUPERMERCADO EXEMPLO LTDA - 10-2026 - Cancelado.pdf");
+    expect(artifactFileName({ company: "X", year: 2026, month: 1, state: "APROVADO", ext: "zip" })).toBe("X - 01-2026 - Autorizado.zip");
+  });
+  it("partes de ZIP grande", () => {
+    expect(artifactFileName({ company: "X", year: 2026, month: 10, state: "APROVADO", ext: "zip", part: { n: 2, total: 3 } })).toBe("X - 10-2026 - Autorizado (parte 2 de 3).zip");
+    expect(artifactFileName({ company: "X", year: 2026, month: 10, state: "APROVADO", ext: "zip", part: { n: 1, total: 1 } })).toBe("X - 10-2026 - Autorizado.zip");
+  });
+  it("nome de empresa com caracteres proibidos/barra/ponto final vira nome seguro", () => {
+    expect(artifactFileName({ company: "A/B: Comércio & Cia. LTDA.", year: 2026, month: 3, state: "APROVADO", ext: "zip" })).toBe("A-B Comércio & Cia. LTDA - 03-2026 - Autorizado.zip");
+    const evil = artifactFileName({ company: "../../etc/passwd", year: 2026, month: 3, state: "APROVADO", ext: "zip" });
+    expect(evil).toBe("etc-passwd - 03-2026 - Autorizado.zip");
+    expect(evil).not.toMatch(/[\\/]/);
+    expect(artifactFileName({ company: "", year: 2026, month: 3, state: "APROVADO", ext: "zip" })).toBe("Empresa - 03-2026 - Autorizado.zip");
+  });
+  it("mês inválido é rejeitado", () => expect(() => artifactFileName({ company: "X", year: 2026, month: 13, state: "APROVADO", ext: "zip" })).toThrow());
+});
+
+describe("parsers dos textos vistos no vídeo", () => {
+  it("totais por tipo: NFe, NFCe, Compra fiscal (quebra de linha antes do número)", () => {
+    expect(parseTotalSections(["Total de arquivos de NFCe: 714"])).toEqual([{ label: "NFCe", total: 714 }]);
+    expect(parseTotalSections(["Total de arquivos de Compra\nfiscal:\n50"])).toEqual([{ label: "Compra fiscal", total: 50 }]);
+    expect(parseTotalSections(["Total de arquivos de NFe: 5", "Total de arquivos de NFCe: 1.200", "lixo"])).toEqual([{ label: "NFe", total: 5 }, { label: "NFCe", total: 1200 }]);
+    expect(sumTotals(parseTotalSections(["Total de arquivos de NFe: 5", "Total de arquivos de NFCe: 714"]))).toBe(719);
+    expect(parseTotalSections(["Nenhum arquivo encontrado"])).toEqual([]);
+  });
+  it("banner de tabela cortada", () => {
+    expect(parseTruncationBanner("NFCe: Exibindo os primeiros 200 registros de um total de 714. Todos os arquivos XML válidos desses registros foram processados no ZIP para download.")).toEqual({ shown: 200, total: 714 });
+    expect(parseTruncationBanner("nada")).toBeNull();
+  });
+  it("pop-up do plano", () => {
+    expect(parsePlanExpiry("Atenção Realize o pagamento do plano, faltam 2 dia(s) para expirar.")).toEqual({ daysLeft: 2 });
+    expect(parsePlanExpiry("Realize o pagamento do plano")).toEqual({ daysLeft: null });
+    expect(parsePlanExpiry("Bem-vindo")).toBeNull();
+  });
+  it("CNPJ no nome padrão do ZIP", () => {
+    expect(cnpjFromZipName("zip-12345678000195.zip")).toBe("12345678000195");
+    expect(cnpjFromZipName("xmls.zip")).toBeNull();
+    expect(cnpjFromZipName("zip-123.zip")).toBeNull();
+  });
+});

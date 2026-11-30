@@ -1,0 +1,75 @@
+# Regras confirmadas, funcionamento do pipeline e como operar
+
+## 1. Regras confirmadas pelo usuário
+| Tema | Decisão |
+|---|---|
+| URL do sistema | `https://app.faturagestao.com.br` (sem acento) |
+| Quando coletar | **Dia 02** de cada mês |
+| O que coletar | **Mês anterior inteiro**: em 02/12/2026 → 01/11 a 30/11/2026 (28/29/30/31 automático) |
+| Resolve o "outubro → setembro" do briefing | competência = mês anterior à execução ⇒ `send_month_offset = 1`, janela `2..2` (padrão do banco) |
+| Estados | **APROVADO e CANCELADO** (uma busca para cada) |
+| Download | Um **ZIP** de XMLs **e** o **relatório PDF** (o PDF sai do botão "Gerar PDF" → "Relatório de XMLs"; ver `02-FLUXO-TELAS.md`) |
+| **Nome dos arquivos** | `<Empresa> - <MM-AAAA> - Autorizado\|Cancelado` (+ `.zip`/`.pdf`). O robô **renomeia ao salvar** |
+| **Painel de XMLs** | É o centro: todos os arquivos e relatórios de **todos os clientes** vão para lá; ele mostra histórico, enviados e o e-mail de destino; o envio parte do painel automaticamente |
+| PDF no e-mail | **Sim** (`attach_report_pdf = true`) |
+| Onde roda | **Online e gratuito** — GitHub Actions + Supabase (ver `04-DEPLOY-GRATUITO.md`) |
+| Mês sem XML | Sucesso com 0 arquivos, **sem e-mail** (`notify_when_empty` liga o aviso) |
+| Empresas | Cada empresa = um cliente = **um login próprio** (sem troca de empresa) |
+| Contabilidade | **Uma por cliente**. O e-mail correto é **lido do próprio sistema do cliente** (Configurações → Dados do contador); se não for possível, usa o cadastrado no painel. Política por cliente: `REMOTE_PREFERRED` (padrão) ou `MANUAL_ONLY` |
+| Provedor de e-mail | **O mesmo do sistema Fatura: Zoho SMTP** (`smtp.zoho.com`, porta **465**, **SSL**, autenticação SMTP) — o sistema do cliente também envia XML/PDF por ele |
+
+**Feriados:** o dia 02 pode cair em feriado/fim de semana (ex.: 02/11 é Finados). O padrão por cliente é **deslocar para o próximo dia útil** (`process_holidays=false`, `non_business_policy=next_business_day`); feriados nacionais são calculados (`lib/dates/holidays.ts`) e a tabela `holidays` recebe os estaduais/municipais. Para rodar mesmo em feriado, `process_holidays=true`.
+
+**Relatório PDF:** confirmado que vai junto no e-mail. Se algum cliente não quiser, `attach_report_pdf=false`.
+
+## 2. Como uma execução funciona (`lib/pipeline/process-job.ts`)
+```
+scheduler ─► enqueue_execution (1 execução ativa por cliente+competência, garantido pelo banco)
+worker ─► claim_next_job (1 cliente por vez, lease) ─► processJob
+   LOGIN (fecha pop-up do plano) ► XML_PAGE ► COLLECTING   (Playwright; por estado: buscar → baixar ZIP → conferir total/CNPJ → gerar PDF)
+   DOWNLOADED ► PROCESSING   (ledger por XML: hash+chave; dedupe; ZIP e PDF renomeados vão ao storage = "artefatos")
+   READY_TO_SEND ► SENDING   (artefatos → e-mails por tamanho, idempotentes; ZIP grande é refeito em "(parte 1 de N)")
+   SENT                      (competência SENT; temporários apagados)
+cleanup (diário) ─► exclui o arquivo físico após a retenção; o histórico permanece
+```
+- **Dois níveis de registro:** `xml_files` = **um registro por XML** (hash, chave de 44 dígitos, estado; sem arquivo físico) e `artifacts` = os **arquivos entregues** (ZIP/PDF, com o nome final e o caminho no storage). O painel lista artefatos (baixar/ver) e conta XMLs.
+- **Falha de e-mail não rebaixa** do site: retoma em `READY_TO_SEND` com os artefatos já no storage.
+- **Falha de coleta/registro** refaz login+busca; o que já está guardado é reaproveitado (mesma "assinatura" = hash dos XMLs ordenados).
+- **Senha errada, CAPTCHA/2FA, Homologação, CNPJ divergente, destinatário recusado, anexo maior que o limite** ⇒ **não retentam**. Os demais erros retentam com espera **1 → 3 → 9 min…** (teto 1 h) até `max_attempts` (padrão 3).
+- **Garantias:** mesmo conteúdo já enviado vira `DUPLICATE` e não é reenviado; e-mail com a mesma `idempotency_key` já `SENT` não reenvia; `SENT` exige `provider_message_id`.
+- ⚠ **Limite conhecido (at-least-once):** se o worker morrer *depois* de o SMTP aceitar a mensagem e *antes* de gravar `SENT`, a retentativa reenvia aquele e-mail.
+
+## 3. Como interpretar erros (`executions.error_code` / `stage`)
+| Código | Etapa | Retenta? | O que fazer |
+|---|---|---|---|
+| `LOGIN_INVALID_CREDENTIALS` | LOGIN_ERROR | não | Corrigir usuário/senha do cliente e **Tentar novamente** |
+| `MANUAL_AUTH_REQUIRED` | MANUAL_AUTH_REQUIRED | não | CAPTCHA/2FA: resolver manualmente no site; não há burla |
+| `COMPANY_MISMATCH` | LOGIN_ERROR | não | O ZIP baixado tem CNPJ diferente do cadastrado: login/credencial do cliente errado. Corrigir o cadastro |
+| `ENVIRONMENT_HOMOLOGATION` | LOGIN_ERROR | não | Conta em "Ambiente: Homologação" (XML sem valor fiscal). Só liberar com `allow_homologation` em teste |
+| `SITE_UNAVAILABLE`, `LOGIN_TIMEOUT`, `XML_PAGE_NOT_FOUND`, `SESSION_EXPIRED` | LOGIN/DOWNLOAD_ERROR | sim | Site fora/lento ou tela mudou. Se persistir: ver screenshot e `automation/selectors.ts` |
+| `DATE_MISMATCH` | DOWNLOAD_ERROR | sim | Campo de data não aceitou o valor (nenhuma busca foi feita) |
+| `RESULT_MISMATCH` | DOWNLOAD_ERROR | sim | Baixou menos XMLs que o "Total" da tela |
+| `DOWNLOAD_TIMEOUT/EMPTY/FAILED` | DOWNLOAD_ERROR | sim | ZIP/relatório não veio / veio vazio / não era ZIP ou PDF (inclui "Gerar PDF" que não abriu o relatório) |
+| `STORAGE_UNAVAILABLE` | PROCESSING_ERROR | sim | Storage fora do ar |
+| `EMAIL_TIMEOUT`, `EMAIL_PROVIDER_ERROR` | EMAIL_ERROR | sim | SMTP indisponível |
+| `EMAIL_RECIPIENT_MISSING` | EMAIL_ERROR | não | Nem o sistema do cliente nem o cadastro têm e-mail da contabilidade: cadastrar no painel e **Tentar novamente** (reaproveita os arquivos) |
+| `EMAIL_INVALID_RECIPIENT` | EMAIL_ERROR | não | Corrigir o e-mail da contabilidade e **Tentar novamente** (reaproveita os arquivos) |
+| `EMAIL_ATTACHMENT_TOO_LARGE` | EMAIL_ERROR | não | Um único arquivo maior que o limite; ajustar `max_email_bytes` ou o servidor |
+
+Screenshots: `ERRORS_DIR/<cliente>/<execução>/<etapa>.png` (caminho também em `execution_steps.screenshot_path`). Logs: tabela `logs` filtrada por `execution_code`.
+
+## 4. Operação
+```bash
+npm run db:migrate        # aplica migrations
+npm run worker            # consome a fila (precisa de Chromium; ver README)
+npm run scheduler         # um "tick": enfileira o que é do dia (rodar a cada 15–60 min)
+npm run cleanup           # exclui arquivos vencidos (rodar 1×/dia)
+```
+Alternativa ao `npm run scheduler`: chamar `GET /api/cron/tick` com `Authorization: Bearer $CRON_SECRET` (Vercel Cron, GitHub Actions, cron-job.org).
+
+## 5. Pendências
+1. **Seletores no site real** — `npm run smoke` (somente leitura) num ambiente com acesso, ou colar o HTML dos campos. Até lá, a automação só foi testada contra a réplica local feita a partir dos prints/vídeo.
+2. **E-mail (Zoho)** — SMTP pronto e testado contra servidores reais em memória. Falta validar com o Zoho: `.env` + `npm run email:test -- --to seu@email`. Cuidados: `EMAIL_FROM` = conta autenticada (ou alias); limites diários/tamanho do plano; limites compartilhados se for a mesma conta do sistema Fatura; senha de aplicativo se houver 2FA.
+3. **Painel de XMLs + login de usuários (Fases 3 e 13)** — **confirmado como obrigatório**; é a próxima fase. O backend já existe. Desenho e hospedagem (Cloudflare Pages, plano B Netlify) em `06-PAINEL-DESENHO.md`.
+4. ✅ **E-mail da contabilidade:** implementado — lido de *Dados do contador* (`/escritorio`), com fallback no cadastro e aviso de divergência. Também registra se **"Envio Xml automático"** está ligado (risco de duplicidade com o envio do próprio sistema do cliente).
+5. **Deploy gratuito** — workflows prontos (`04-DEPLOY-GRATUITO.md`); falta criar Supabase/GitHub e validar: se o GitHub agenda em repositório privado gratuito, se o site aceita IP de datacenter, e o volume real de minutos.

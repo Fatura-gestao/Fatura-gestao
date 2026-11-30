@@ -1,0 +1,24 @@
+import { formatCompetency } from "@/lib/dates/calendar";
+
+export type TemplateVars = {
+  cliente: string;
+  cnpj?: string;
+  competencia: { year: number; month: number };
+  quantidade: number;
+  parte?: string; // "1/3"
+};
+
+/** {{variavel}} → valor. Assunto: quebras de linha removidas (evita injeção de cabeçalho). Variável desconhecida é mantida. */
+export function renderTemplate(tpl: string, v: TemplateVars, opts: { singleLine?: boolean } = {}): string {
+  const map: Record<string, string> = {
+    cliente: v.cliente, cnpj: v.cnpj ?? "", competencia: formatCompetency(v.competencia),
+    quantidade: String(v.quantidade), parte: v.parte ?? "",
+  };
+  const out = tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in map ? map[k]! : m));
+  return opts.singleLine ? out.replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim() : out;
+}
+
+/** Quando há mais de uma parte, o assunto ganha " (1/3)" se o modelo não usa {{parte}}. */
+export function subjectWithPart(rendered: string, tpl: string, part: string | undefined, total: number): string {
+  return total > 1 && part && !/\{\{\s*parte\s*\}\}/.test(tpl) ? `${rendered} (${part})` : rendered;
+}

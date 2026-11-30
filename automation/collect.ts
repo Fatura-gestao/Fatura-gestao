@@ -1,0 +1,172 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { Page } from "playwright";
+import { AutomationError, ERROR_CODES, type ErrorCode } from "@/lib/domain/errors";
+import { redact } from "@/lib/logger/redact";
+import { sanitizeFilename } from "@/lib/storage/paths";
+import { withIsolatedPage } from "./browser/context";
+import { downloadAll } from "./download/download";
+import { generateReportPdf } from "./download/report";
+import { login } from "./login/login";
+import { readAccountantInfo } from "./navigation/accountant-page";
+import { openXmlPage } from "./navigation/xml-page";
+import { parseRecipientsText } from "./recipients";
+import { cnpjFromZipName, reconcile, type TotalSection } from "./parsers";
+import { DEFAULT_TIMEOUTS, type CollectedFile, type DocState, type FileInfo, type RemoteEnvironment, type StepEvent, type Timeouts } from "./types";
+import { searchXmls } from "./xml/search";
+
+export type CollectInput = {
+  baseUrl: string;
+  username: string;
+  password: string; // só em memória; nunca logada
+  period: { start: string; end: string }; // ISO — UMA busca por estado para o período inteiro
+  states: readonly DocState[];
+  downloadsDir: string; // base local temporária; o worker envia ao Storage depois
+  errorsDir: string; // screenshots: <errorsDir>/<clientId>/<executionCode>/<etapa>.png
+  clientId: string;
+  executionCode: string;
+  /** CNPJ cadastrado: confere com o CNPJ do nome do ZIP baixado ("zip-<CNPJ>.zip") — evita coletar a empresa errada. */
+  expectedCnpj?: string;
+  allowHomologation?: boolean;
+  /** Lê o e-mail da contabilidade em "Dados do contador" (falha aqui NÃO derruba a coleta). Padrão true. */
+  readAccountant?: boolean;
+  /** Gera também o relatório PDF ("Gerar PDF" → "Relatório de XMLs"). Padrão true. */
+  includeReport?: boolean;
+  headless?: boolean;
+  timeouts?: Partial<Timeouts>;
+  onStep?: (e: StepEvent) => void | Promise<void>;
+};
+
+export type StateResult = {
+  state: DocState;
+  found: number; // soma dos "Total de arquivos de …" exibidos pelo site
+  sections: TotalSection[];
+  truncated: { shown: number; total: number } | null;
+  files: CollectedFile[]; // XMLs extraídos do ZIP (conferência/hash/chave)
+  archive: FileInfo | null; // o ZIP baixado (será renomeado e enviado)
+  report: FileInfo | null; // PDF do relatório
+  extraFiles: number;
+};
+export type CollectOutput = {
+  environment: RemoteEnvironment | null;
+  company: string | null;
+  notices: string[]; // avisos do site (ex.: plano expirando)
+  /** "Dados do contador": e-mails lidos (válidos), chave "Envio Xml automático", e erro de leitura se houve. */
+  accountant: { emails: string[]; autoSend: boolean | null; error: string | null };
+  archiveCnpj: string | null;
+  results: StateResult[];
+  totalFound: number;
+  files: CollectedFile[];
+};
+
+/**
+ * Fluxo completo no site do cliente: login → (ambiente) → para cada estado: abrir tela → buscar → baixar ZIP →
+ * conferir → gerar relatório PDF. Lança AutomationError (com `code` → estágio/retentável) e salva screenshot da etapa que falhou.
+ */
+export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
+  const t: Timeouts = { ...DEFAULT_TIMEOUTS, ...input.timeouts };
+  const emit = async (e: StepEvent) => { try { await input.onStep?.(redact(e, [input.password])); } catch { /* log nunca derruba a execução */ } };
+
+  return withIsolatedPage({ headless: input.headless, timeouts: t }, async (page) => {
+    const step = async <T>(name: string, timeoutCode: ErrorCode, fn: () => Promise<T>): Promise<T> => {
+      await emit({ step: name, status: "STARTED" });
+      try {
+        const r = await fn();
+        await emit({ step: name, status: "SUCCESS" });
+        return r;
+      } catch (raw) {
+        const err = toAutomationError(raw, timeoutCode, input.password);
+        const shot = await screenshot(page, input, name);
+        await emit({ step: name, status: "FAILED", message: err.message, screenshotPath: shot, meta: { code: err.code, url: safeUrl(page) } });
+        throw err;
+      }
+    };
+
+    const session = await step("LOGIN", "LOGIN_TIMEOUT", () =>
+      login(page, { baseUrl: input.baseUrl, username: input.username, password: input.password, timeoutMs: t.loginMs }),
+    );
+    const notices = [...session.notices];
+    // XML de homologação não tem valor fiscal: não coletar/enviar sem autorização explícita.
+    if (session.environment === "HOMOLOGACAO" && !input.allowHomologation) {
+      const err = new AutomationError("ENVIRONMENT_HOMOLOGATION", 'Conta está em "Ambiente: Homologação" (XML sem valor fiscal)');
+      await emit({ step: "ENVIRONMENT_CHECK", status: "FAILED", message: err.message, screenshotPath: await screenshot(page, input, "ENVIRONMENT_CHECK") });
+      throw err;
+    }
+
+    // E-mail da contabilidade + "Envio Xml automático". Etapa auxiliar: se falhar, o pipeline cai no e-mail cadastrado.
+    // Sem screenshot de propósito: a tela tem dados pessoais do contador (CPF, endereço, telefone).
+    const accountant: CollectOutput["accountant"] = { emails: [], autoSend: null, error: null };
+    if (input.readAccountant !== false) {
+      await emit({ step: "ACCOUNTANT_PAGE", status: "STARTED" });
+      try {
+        const info = await readAccountantInfo(page, input.baseUrl, t.pageMs);
+        accountant.emails = parseRecipientsText(info.emailText);
+        accountant.autoSend = info.autoSend;
+        await emit({ step: "ACCOUNTANT_PAGE", status: "SUCCESS", message: `${accountant.emails.length} e-mail(s) lido(s)` });
+        if (info.autoSend === true) notices.push('Sistema do cliente com "Envio Xml automático" LIGADO: o contador pode receber os arquivos em duplicidade');
+      } catch (raw) {
+        accountant.error = toAutomationError(raw, "XML_PAGE_NOT_FOUND", input.password).message;
+        await emit({ step: "ACCOUNTANT_PAGE", status: "FAILED", message: accountant.error });
+      }
+    }
+
+    const workDir = join(input.downloadsDir, sanitizeFilename(input.executionCode));
+    const results: StateResult[] = [];
+    let archiveCnpj: string | null = null;
+    for (const state of input.states) {
+      // Tela recarregada a cada estado: nada de resultado "velho" da busca anterior.
+      notices.push(...(await step(`XML_PAGE_${state}`, "XML_PAGE_NOT_FOUND", () => openXmlPage(page, input.baseUrl, t.pageMs))));
+      const outcome = await step(`SEARCH_${state}`, "DOWNLOAD_TIMEOUT", () =>
+        searchXmls(page, { startIso: input.period.start, endIso: input.period.end, state, timeoutMs: t.pageMs }),
+      );
+      if (outcome.kind === "EMPTY") {
+        await emit({ step: `DOWNLOAD_${state}`, status: "SKIPPED", message: "Nenhum arquivo encontrado" });
+        results.push({ state, found: 0, sections: [], truncated: null, files: [], archive: null, report: null, extraFiles: 0 });
+        continue;
+      }
+      const dl = await step(`DOWNLOAD_${state}`, "DOWNLOAD_TIMEOUT", async () => {
+        const got = await downloadAll(page, { state, destDir: workDir, timeoutMs: t.downloadMs });
+        // conferência de empresa: o nome padrão do ZIP traz o CNPJ
+        const cnpj = cnpjFromZipName(got.archive.filename);
+        if (cnpj && input.expectedCnpj && cnpj !== input.expectedCnpj.replace(/\D/g, "")) {
+          throw new AutomationError("COMPANY_MISMATCH", `O ZIP baixado é do CNPJ ${cnpj}, diferente do cadastrado (${input.expectedCnpj})`);
+        }
+        const rec = reconcile({ expected: outcome.total, keys: outcome.keys, filenames: got.files.map((f) => f.filename) });
+        if (!rec.ok) throw new AutomationError("RESULT_MISMATCH", rec.reason ?? "Quantidade divergente");
+        return { ...got, cnpj, extra: rec.extra };
+      });
+      archiveCnpj = dl.cnpj ?? archiveCnpj;
+      const report = input.includeReport === false ? null : await step(`REPORT_${state}`, "DOWNLOAD_TIMEOUT", () =>
+        generateReportPdf(page, { destPath: join(workDir, state, "relatorio.pdf"), timeoutMs: t.pageMs }),
+      );
+      results.push({ state, found: outcome.total, sections: outcome.sections, truncated: outcome.truncated, files: dl.files, archive: dl.archive, report, extraFiles: dl.extra });
+    }
+
+    return {
+      environment: session.environment, company: session.company, notices, accountant, archiveCnpj, results,
+      totalFound: results.reduce((s, r) => s + r.found, 0), files: results.flatMap((r) => r.files),
+    };
+  });
+}
+
+function toAutomationError(raw: unknown, timeoutCode: ErrorCode, secret: string): AutomationError {
+  if (raw instanceof AutomationError) return new AutomationError(raw.code, redact(raw.message, [secret]), { cause: raw.cause });
+  const msg = redact(raw instanceof Error ? raw.message.split("\n")[0]! : String(raw), [secret]);
+  const isTimeout = raw instanceof Error && raw.name === "TimeoutError";
+  const code: ErrorCode = isTimeout ? timeoutCode : "UNKNOWN";
+  return new AutomationError(code in ERROR_CODES ? code : "UNKNOWN", msg, { cause: raw });
+}
+
+const safeUrl = (p: Page) => { try { return p.url().replace(/[?#].*$/, ""); } catch { return ""; } };
+
+async function screenshot(page: Page, i: CollectInput, name: string): Promise<string | undefined> {
+  try {
+    const dir = join(i.errorsDir, sanitizeFilename(i.clientId), sanitizeFilename(i.executionCode));
+    await mkdir(dir, { recursive: true });
+    const path = join(dir, `${sanitizeFilename(name)}.png`);
+    await page.screenshot({ path, fullPage: true, timeout: 10_000 });
+    return path;
+  } catch {
+    return undefined; // screenshot nunca mascara o erro original
+  }
+}

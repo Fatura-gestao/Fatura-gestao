@@ -1,0 +1,77 @@
+# Worker online e gratuito: verifica se há trabalho (barato, ~1 min) e, só então, roda o navegador.
+# Frequência pensada para o limite de 2.000 min/mês de repositório PRIVADO: de hora em hora nos dias 1–7
+# (a coleta é no dia 2; os demais dias servem de reserva/retentativa) e a cada 6 h no resto do mês (~265 min/mês).
+# Em repositório público não há limite de minutos: pode trocar por "*/30 * * * *".
+# Também pode ser disparado à mão (Actions → worker → Run workflow), p.ex. após "Executar agora" no painel.
+name: worker
+
+on:
+  schedule:
+    - cron: "5 * 1-7 * *"      # horário UTC; o horário do cliente (process_time, fuso) é respeitado pelo scheduler
+    - cron: "5 */6 8-31 * *"   # resto do mês: também mantém o Supabase gratuito "acordado" e pega "Executar agora"
+  workflow_dispatch: {}
+
+# nunca dois workers ao mesmo tempo (o banco também garante 1 job por cliente)
+concurrency:
+  group: worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  DB_SSL: require
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pending: ${{ steps.tick.outputs.pending }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - id: tick
+        run: npm run ci:tick
+
+  work:
+    needs: tick
+    if: needs.tick.outputs.pending != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      STORAGE_DRIVER: supabase
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
+      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+      ENCRYPTION_KEY_VERSION: ${{ secrets.ENCRYPTION_KEY_VERSION }}
+      ENCRYPTION_KEY_PREVIOUS: ${{ secrets.ENCRYPTION_KEY_PREVIOUS }}
+      EMAIL_DRIVER: smtp
+      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+      SMTP_USER: ${{ secrets.SMTP_USER }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      WORKER_CONCURRENCY: "2"
+      HEADLESS: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Processar a fila (sai quando esvaziar)
+        run: npm run worker:once
+      - name: Screenshots de erro (se houver)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: erros-${{ github.run_id }}
+          path: .tmp/errors
+          retention-days: 7
+          if-no-files-found: ignore
