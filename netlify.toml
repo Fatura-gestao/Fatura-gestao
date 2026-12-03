@@ -6,3 +6,8 @@
   publish = "dist"
 [build.environment]
   NODE_VERSION = "22"
+# Netlify (plano B): páginas do painel caem sempre no index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
