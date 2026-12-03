@@ -26,11 +26,11 @@ export const EXEC_FAIL = base({ id: "e3", code: "EXEC-2026-000003", status: "FAI
 export const PENDING_A: PendingSend = {
   client_id: "c-a", client_name: "Supermercado Exemplo", cnpj: "12345678000195", year: 2026, month: 11, competency_status: "COLLECTED",
   accounting_email: "cadastrado@contab.test", extra_emails: [], recipient_source: "REMOTE_PREFERRED", remote_accountant_email: "do-sistema@contab.test",
-  zip_count: 2, xml_count: 120, pdf_count: 2, total_bytes: 3_400_000, collected_at: "2026-12-01T05:07:00Z", send_queued: false, last_send_error: null,
+  zip_count: 2, xml_count: 120, pdf_count: 2, total_bytes: 3_400_000, collected_at: "2026-12-01T05:07:00Z", send_queued: false, last_send_error: null, extras: [{ id: "x1", name: "SPED Fiscal 11-2026.txt", size: 1_200_000 }],
 };
 export const PENDING_B: PendingSend = {
   ...PENDING_A, client_id: "c-b", client_name: "Oficina Teste", cnpj: "98765432000198", accounting_email: null, remote_accountant_email: null,
-  zip_count: 1, xml_count: 7, pdf_count: 1, last_send_error: "Erro SMTP: temporário",
+  zip_count: 1, xml_count: 7, pdf_count: 1, last_send_error: "Erro SMTP: temporário", extras: [],
 };
 export const ARTIFACTS: ArtifactRow[] = [
   { id: "a1", kind: "ZIP", display_name: "Supermercado Exemplo - 11-2026 - Autorizado.zip", document_state: "APROVADO", part_number: 1, part_total: 1, xml_count: 5, file_size: 2_500_000, status: "SENT", storage_path: "c-a/2026/11/E/a.zip", sent_at: "2026-12-02T05:07:00Z", deleted_at: null },
@@ -75,6 +75,8 @@ export function makeFakeApi(role: Role | null = "admin", over: Partial<PanelApi>
     })),
     pendingSends: vi.fn(async () => [PENDING_A, PENDING_B]),
     requestSend: vi.fn(async () => {}),
+    addAttachment: vi.fn(async () => {}),
+    removeAttachment: vi.fn(async () => {}),
     requestSendAll: vi.fn(async () => 2),
     retry: vi.fn(async () => ({ id: "e10", code: "EXEC-2026-000010" })),
     cancel: vi.fn(async () => "CANCELLED" as const),

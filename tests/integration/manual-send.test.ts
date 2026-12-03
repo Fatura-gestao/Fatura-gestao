@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runSchedulerTick } from "@/jobs/scheduler";
 import { setupPipeline, type Env } from "./helpers/pipeline-env";
@@ -180,5 +182,97 @@ describe("painel: pedidos de envio (permissões e fila)", () => {
     expect((await as(ADMIN, (q) => q("select panel_request_send_all() n"))).rows[0].n).toBe(0); // já está na fila
     expect((await as(VIEWER, (q) => q("select panel_pending_sends() p"))).rows[0].p[0].send_queued).toBe(true);
     expect((await env.one("select count(*)::int n from audit_log where action like 'send.%'")).n).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("anexo extra (SPED Fiscal) vai junto no e-mail", () => {
+  const SPED = Buffer.from("|0000|011|01112026|30112026|EMPRESA EXEMPLO|\n|9999|2|\n");
+  const hash = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  /** Faz o que o painel faz: sobe o arquivo ao storage e registra via panel_add_attachment (como administrador). */
+  async function addSped(e: Env, name = "SPED Fiscal 11-2026.txt", body: Buffer = SPED) {
+    const ADMIN = randomUUID();
+    await e.pool.query("insert into auth.users (id, email) values ($1, $2) on conflict do nothing", [ADMIN, `a-${ADMIN}@x.test`]);
+    await e.pool.query("select bootstrap_admin($1)", [`a-${ADMIN}@x.test`]);
+    const path = `${e.clientId}/2026/11/anexos/${randomUUID()}-${name}`;
+    const tmp = join(e.base, "sped-upload.bin");
+    writeFileSync(tmp, body);
+    await e.storage.put(path, tmp);
+    const c = await e.pool.connect();
+    try {
+      await c.query("begin"); await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [ADMIN]);
+      const r = await c.query("select panel_add_attachment($1,2026,11,$2,$3,$4,$5) id", [e.clientId, name, path, body.length, hash(body)]);
+      await c.query("commit");
+      return r.rows[0].id as string;
+    } catch (err) { await c.query("rollback"); throw err; } finally { c.release(); }
+  }
+
+  it("ZIP + PDF + SPED saem no MESMO e-mail, com o nome e o conteúdo do SPED intactos", async () => {
+    env = await setupPipeline({ sendMode: "MANUAL" });
+    await env.enqueue();
+    await env.run();
+    await addSped(env);
+    const adminId = (await env.one("select auth_user_id id from users where role='admin' limit 1")).id;
+    const c = await env.pool.connect();
+    await c.query("begin"); await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [adminId]);
+    const pend = (await c.query("select panel_pending_sends() p")).rows[0].p;
+    await c.query("commit"); c.release();
+    expect(pend[0].extras).toMatchObject([{ name: "SPED Fiscal 11-2026.txt", size: SPED.length }]);
+    await requestSend(env);
+    await env.run();
+    expect(env.smtp.messages).toHaveLength(1);
+    const att = env.smtp.messages[0]!.attachments;
+    expect(att.map((a) => a.filename).sort()).toEqual([PDF, ZIP, "SPED Fiscal 11-2026.txt"]);
+    const sped = att.find((a) => a.filename === "SPED Fiscal 11-2026.txt")!;
+    expect(sped.contentType).toBe("text/plain");
+    expect(Buffer.compare(sped.content, SPED)).toBe(0);
+    expect((await env.all("select kind, status from artifacts order by kind")).map((a) => `${a.kind}:${a.status}`)).toEqual(["EXTRA:SENT", "REPORT_PDF:SENT", "ZIP:SENT"]);
+    expect((await env.one("select status from competencies")).status).toBe("SENT");
+  });
+
+  it("mês SEM XML + anexo: vira 'aguardando envio' e sai só o anexo; remover o anexo volta a 'sem XML'", async () => {
+    env = await setupPipeline({ sendMode: "MANUAL", mock: { files: { APROVADO: [], CANCELADO: [] } } });
+    await env.enqueue();
+    await env.run();
+    expect((await env.one("select status from competencies")).status).toBe("EMPTY");
+    const id = await addSped(env);
+    expect((await env.one("select status from competencies")).status).toBe("COLLECTED");
+    // remover antes de enviar: volta para "sem XML" e o arquivo é liberado
+    const ADMIN = (await env.one("select auth_user_id id from users where role='admin' limit 1")).id;
+    const c = await env.pool.connect();
+    await c.query("begin"); await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [ADMIN]);
+    const removed = (await c.query("select panel_remove_attachment($1) p", [id])).rows[0].p as string;
+    await c.query("commit"); c.release();
+    expect(removed).toContain("/anexos/");
+    expect((await env.one("select status from competencies")).status).toBe("EMPTY");
+    // adiciona de novo e envia
+    await addSped(env);
+    await requestSend(env);
+    await env.run();
+    expect(env.smtp.messages).toHaveLength(1);
+    expect(env.smtp.messages[0]!.attachments.map((a) => a.filename)).toEqual(["SPED Fiscal 11-2026.txt"]);
+    expect(env.smtp.messages[0]!.text).toContain("Nenhum XML");
+  });
+
+  it("regras do banco: executável bloqueado, >15 MB recusado, caminho fora de /anexos/ recusado, duplicado recusado, leitor não anexa", async () => {
+    env = await setupPipeline({ sendMode: "MANUAL" });
+    await env.enqueue();
+    await env.run();
+    await addSped(env);
+    await expect(addSped(env)).rejects.toThrow(/DUPLICATE_ATTACHMENT/);
+    await expect(addSped(env, "instalador.exe", Buffer.from("MZ"))).rejects.toThrow(/ATTACHMENT_TYPE_NOT_ALLOWED/);
+    const admin = (await env.one("select auth_user_id id from users where role='admin' limit 1")).id;
+    const as = async (sub: string, sql: string, args: unknown[]) => {
+      const c = await env!.pool.connect();
+      try { await c.query("begin"); await c.query("set local role authenticated"); await c.query("select set_config('request.jwt.claim.sub', $1, true)", [sub]); await c.query(sql, args); await c.query("commit"); }
+      catch (e) { await c.query("rollback"); throw e; } finally { c.release(); }
+    };
+    const ok = `${env.clientId}/2026/11/anexos/x-a.txt`, h = "a".repeat(64);
+    await expect(as(admin, "select panel_add_attachment($1,2026,11,'g.zip',$2,$3,$4)", [env.clientId, ok, 15 * 1024 * 1024 + 1, h])).rejects.toThrow(/ATTACHMENT_TOO_LARGE/);
+    await expect(as(admin, "select panel_add_attachment($1,2026,11,'a.txt',$2,10,$3)", [env.clientId, `${env.clientId}/2026/11/${env.clientId}-a.txt`, h])).rejects.toThrow(/INVALID_PATH/);
+    await expect(as(admin, "select panel_add_attachment($1,2026,11,'a.txt',$2,10,$3)", [env.clientId, `outro-cliente/2026/11/anexos/a.txt`, h])).rejects.toThrow(/INVALID_PATH/);
+    const viewer = randomUUID();
+    await env.pool.query("insert into auth.users (id, email) values ($1,'leitor@x.test')", [viewer]);
+    await env.pool.query("insert into users (auth_user_id, email, role) values ($1,'leitor@x.test','viewer')", [viewer]);
+    await expect(as(viewer, "select panel_add_attachment($1,2026,11,'a.txt',$2,10,$3)", [env.clientId, ok, h])).rejects.toThrow(/FORBIDDEN/);
   });
 });

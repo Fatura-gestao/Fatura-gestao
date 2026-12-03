@@ -279,10 +279,10 @@ async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any,
   const s = client.settings;
   const rows = (await pool.query(
     `select * from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3
-        and status='READY' and deleted_at is null and storage_path is not null and (kind='ZIP' or $4::boolean)
-      order by document_state, kind, part_number`,
+        and status='READY' and deleted_at is null and storage_path is not null and (kind in ('ZIP','EXTRA') or $4::boolean)
+      order by document_state nulls last, kind, part_number, created_at`,
     [client.id, exec.competency_year, exec.competency_month, s.attachReportPdf])).rows;
-  const zipRows = rows.filter((r: any) => r.kind === "ZIP");
+  const zipRows = rows.filter((r: any) => r.kind === "ZIP" || r.kind === "EXTRA"); // há o que enviar: coleta (ZIP) e/ou anexos extras (ex.: SPED)
 
   const vars = (qty: number, part?: string) => ({ cliente: client.name, cnpj: client.cnpj, competencia: { year: exec.competency_year, month: exec.competency_month }, quantidade: qty, parte: part });
   if (zipRows.length === 0 && !(foundTotal === 0 && s.notifyWhenEmpty)) {
@@ -329,10 +329,15 @@ async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any,
     const key = `${exec.code}:${createHash("sha256").update(ids.join(",")).digest("hex").slice(0, 16)}`;
     await deliver(deps, client, exec, log, {
       key, files: part.map((p) => p.row), partLabel: `${i + 1}/${parts.length}`, totalParts: parts.length,
-      localFiles: part.map((p) => ({ filename: p.row.display_name, path: local.get(p.id)!, contentType: p.row.kind === "ZIP" ? "application/zip" : "application/pdf" })), recipients, vars,
+      localFiles: part.map((p) => ({ filename: p.row.display_name, path: local.get(p.id)!, contentType: mimeFor(p.row) })), recipients, vars,
     });
   }
 }
+
+const MIME: Record<string, string> = { zip: "application/zip", pdf: "application/pdf", txt: "text/plain", xml: "application/xml", csv: "text/csv", json: "application/json",
+  xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", rar: "application/vnd.rar", "7z": "application/x-7z-compressed" };
+const mimeFor = (row: { kind: string; display_name: string }) =>
+  row.kind === "ZIP" ? "application/zip" : row.kind === "REPORT_PDF" ? "application/pdf" : MIME[row.display_name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
 
 async function markArtifactsSent(db: Pool | import("pg").PoolClient, ids: string[]) {
   if (!ids.length) return;
@@ -351,7 +356,10 @@ async function deliver(
   const qty = d.files.reduce((n, f) => n + (f.kind === "ZIP" ? Number(f.xml_count) : 0), 0);
   const [partNo, partTotal] = d.partLabel.split("/").map(Number) as [number, number];
   const subject = subjectWithPart(renderTemplate(s.emailSubjectTemplate, d.vars(qty, d.partLabel), { singleLine: true }), s.emailSubjectTemplate, d.partLabel, d.totalParts);
-  const body = renderTemplate(s.emailBodyTemplate, d.vars(qty, d.partLabel)) + (d.files.length === 0 ? "\n\nNenhum XML foi encontrado no período." : "");
+  const extras = d.files.filter((f) => f.kind === "EXTRA").map((f) => String(f.display_name));
+  const body = renderTemplate(s.emailBodyTemplate, d.vars(qty, d.partLabel))
+    + (d.files.length === 0 || (qty === 0 && extras.length > 0) ? "\n\nNenhum XML foi encontrado no período." : "")
+    + (extras.length ? `\n\nArquivos complementares em anexo:\n${extras.map((n) => `- ${n}`).join("\n")}` : "");
 
   await pool.query(
     `insert into email_deliveries (execution_id, client_id, part_number, part_total, recipient, additional_recipients, subject, attachment_count, attachment_size, idempotency_key)

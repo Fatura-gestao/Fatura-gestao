@@ -72,4 +72,26 @@ describe("Envios: arquivos coletados aguardando o comando", () => {
     expect(await screen.findByText(/aguardando o seu comando de envio/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ir para Envios" })).toHaveAttribute("href", "/envios");
   });
+
+  it("mostra os anexos extras; 'Anexar arquivo' sobe o SPED escolhido; 'remover' tira", async () => {
+    const api = makeFakeApi("admin");
+    const u = userEvent.setup();
+    show(api);
+    const a = (await screen.findByText("Supermercado Exemplo")).closest("tr")!;
+    expect(within(a).getByText(/SPED Fiscal 11-2026\.txt/)).toBeInTheDocument();
+    const sped = new File(["x"], "SPED Contribuições.txt", { type: "text/plain" });
+    await u.upload(within(a).getByLabelText("Anexar arquivo para Supermercado Exemplo"), sped);
+    expect(api.addAttachment).toHaveBeenCalledWith("c-a", 2026, 11, sped);
+    expect(await screen.findByRole("status")).toHaveTextContent("1 arquivo(s) anexado(s)");
+    await u.click(within(a).getByRole("button", { name: /Remover anexo SPED Fiscal/ }));
+    expect(api.removeAttachment).toHaveBeenCalledWith("x1");
+  });
+
+  it("somente leitura não anexa nem remove", async () => {
+    show(makeFakeApi("viewer"));
+    const a = (await screen.findByText("Supermercado Exemplo")).closest("tr")!;
+    expect(within(a).getByText(/SPED Fiscal 11-2026\.txt/)).toBeInTheDocument();
+    expect(within(a).queryByLabelText(/Anexar arquivo/)).not.toBeInTheDocument();
+    expect(within(a).queryByRole("button", { name: /Remover anexo/ })).not.toBeInTheDocument();
+  });
 });

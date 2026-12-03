@@ -11,6 +11,9 @@ export function configFromEnv(env: Record<string, string | undefined>): PanelCon
   return supabaseUrl && anonKey && passwordPublicKey ? { supabaseUrl, anonKey, passwordPublicKey, bucket: env.VITE_STORAGE_BUCKET } : null;
 }
 
+/** Limite por anexo: o e-mail aceita ~20 MB no total e o anexo viaja codificado (~1,37×). */
+export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
 const must = <T>(r: { data: T | null; error: { message: string } | null }): T => {
   if (r.error) throw new Error(r.error.message);
   return r.data as T;
@@ -106,6 +109,25 @@ export function createSupabaseApi(cfg: PanelConfig): PanelApi {
     },
     async pendingSends() { return (await rpc<PendingSend[] | null>("panel_pending_sends", {})) ?? []; },
     async requestSend(clientId, year, month, recipient) { await rpc("panel_request_send", { p_client: clientId, p_year: year, p_month: month, p_recipient: recipient?.trim() || null }); },
+    async addAttachment(clientId, year, month, file) {
+      if (file.size <= 0) throw new Error("O arquivo está vazio.");
+      if (file.size > MAX_ATTACHMENT_BYTES) throw new Error(`O arquivo "${file.name}" passa de 15 MB (limite do e-mail).`);
+      const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const clean = file.name.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f<>:"|?*]/g, "_").trim().slice(0, 150) || "anexo";
+      const path = `${clientId}/${year}/${String(month).padStart(2, "0")}/anexos/${crypto.randomUUID()}-${clean}`;
+      const up = await sb.storage.from(bucket).upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false });
+      if (up.error) throw new Error(up.error.message);
+      try {
+        await rpc("panel_add_attachment", { p_client: clientId, p_year: year, p_month: month, p_name: clean, p_path: path, p_size: file.size, p_hash: hash });
+      } catch (e) {
+        await sb.storage.from(bucket).remove([path]); // não deixa arquivo órfão se o registro foi recusado
+        throw e;
+      }
+    },
+    async removeAttachment(id) {
+      const path = await rpc<string | null>("panel_remove_attachment", { p_id: id });
+      if (path) await sb.storage.from(bucket).remove([path]); // melhor esforço: o registro já foi baixado
+    },
     async requestSendAll() { return Number(await rpc<number>("panel_request_send_all", {})); },
     async retry(id) { const r = await rpc<{ id: string; code: string }[]>("panel_retry", { p_execution: id }); return r[0]!; },
     async cancel(id) { return rpc<"CANCELLED" | "REQUESTED" | "NOOP">("panel_cancel", { p_execution: id }); },

@@ -17,7 +17,7 @@ export type ExecutionRow = {
 
 export type StepRow = { id: string; step: string; status: string; started_at: string | null; finished_at: string | null; message: string | null; attempt: number };
 export type ArtifactRow = {
-  id: string; kind: "ZIP" | "REPORT_PDF"; display_name: string; document_state: "APROVADO" | "CANCELADO"; part_number: number; part_total: number;
+  id: string; kind: "ZIP" | "REPORT_PDF" | "EXTRA"; display_name: string; document_state: "APROVADO" | "CANCELADO" | null; part_number: number; part_total: number;
   xml_count: number; file_size: number; status: "READY" | "SENT" | "DUPLICATE"; storage_path: string | null; sent_at: string | null; deleted_at: string | null;
 };
 export type DeliveryRow = {
@@ -48,6 +48,8 @@ export type PendingSend = {
   accounting_email: string | null; extra_emails: string[]; recipient_source: "REMOTE_PREFERRED" | "MANUAL_ONLY"; remote_accountant_email: string | null;
   zip_count: number; xml_count: number; pdf_count: number; total_bytes: number; collected_at: string | null;
   send_queued: boolean; last_send_error: string | null;
+  /** Anexos extras (ex.: SPED Fiscal) que vão junto no e-mail. */
+  extras: { id: string; name: string; size: number }[];
 };
 export type UserRow = { id: string; email: string; role: Role; active: boolean };
 
@@ -73,6 +75,9 @@ export interface PanelApi {
   pendingSends(): Promise<PendingSend[]>;
   /** Envia UMA competência; `recipient` (opcional) troca o destinatário só desta vez. */
   requestSend(clientId: string, year: number, month: number, recipient?: string): Promise<void>;
+  /** Anexa um arquivo extra (ex.: SPED Fiscal) ao envio da competência. O arquivo sobe direto do navegador para o storage privado. */
+  addAttachment(clientId: string, year: number, month: number, file: File): Promise<void>;
+  removeAttachment(attachmentId: string): Promise<void>;
   /** Envia TODAS as competências aguardando. Retorna quantas foram colocadas na fila. */
   requestSendAll(): Promise<number>;
   retry(executionId: string): Promise<{ id: string; code: string }>;

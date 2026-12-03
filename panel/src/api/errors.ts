@@ -14,6 +14,10 @@ const MAP: Record<string, string> = {
   NOTHING_TO_SEND: "Não há arquivos aguardando envio para este cliente e competência (talvez já tenham sido enviados).",
   INVALID_RECIPIENT: "E-mail do destinatário inválido.",
   INVALID_SEND_MODE: "Modo de envio inválido.",
+  ATTACHMENT_TOO_LARGE: "O anexo passa de 15 MB (limite do e-mail).",
+  ATTACHMENT_TYPE_NOT_ALLOWED: "Esse tipo de arquivo (executável/script) não pode ser enviado por e-mail.",
+  DUPLICATE_ATTACHMENT: "Esse mesmo arquivo já está anexado a este envio.",
+  INVALID_PATH: "Caminho do anexo inválido. Recarregue a página e tente de novo.",
   INVALID_ROLE: "Papel inválido.",
 };
 

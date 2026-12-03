@@ -17,7 +17,7 @@ function recipientOf(p: PendingSend): { to: string | null; note: string } {
   }
 }
 
-function Row({ p, onSend, busy, admin }: { p: PendingSend; onSend: (p: PendingSend, other?: string) => void; busy: boolean; admin: boolean }) {
+function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; onSend: (p: PendingSend, other?: string) => void; onAttach: (p: PendingSend, files: File[]) => void; onRemove: (p: PendingSend, id: string) => void; busy: boolean; admin: boolean }) {
   const r = recipientOf(p);
   const [other, setOther] = useState(false);
   const [email, setEmail] = useState(r.to ?? "");
@@ -27,6 +27,19 @@ function Row({ p, onSend, busy, admin }: { p: PendingSend; onSend: (p: PendingSe
       <td><Link to={`/clientes/${p.client_id}`}>{p.client_name}</Link><br /><small className="muted">{fmtCnpj(p.cnpj)}</small></td>
       <td>{formatCompetency({ year: p.year, month: p.month })}</td>
       <td>{p.xml_count} XML · {p.zip_count} ZIP{p.pdf_count ? ` + ${p.pdf_count} PDF` : ""}<br /><small className="muted">{fmtBytes(Number(p.total_bytes))} · coletado {fmtDateTime(p.collected_at)}</small></td>
+      <td>
+        {p.extras.length === 0 && <small className="muted">nenhum</small>}
+        {p.extras.map((x) => (
+          <div key={x.id}>📎 {x.name} <small className="muted">({fmtBytes(Number(x.size))})</small>
+            {admin && !p.send_queued && <button className="link" disabled={busy} onClick={() => onRemove(p, x.id)} aria-label={`Remover anexo ${x.name}`}>remover</button>}</div>
+        ))}
+        {admin && !p.send_queued && (
+          <label className="file-btn">＋ Anexar arquivo (ex.: SPED Fiscal)
+            <input type="file" multiple disabled={busy} aria-label={`Anexar arquivo para ${p.client_name}`}
+              onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onAttach(p, f); }} />
+          </label>
+        )}
+      </td>
       <td>{r.to ?? <em>—</em>}<br /><small className="muted">{r.note}</small>
         {p.last_send_error && <div role="alert" className="msg err">Último envio falhou: {p.last_send_error}</div>}</td>
       <td>
@@ -57,6 +70,9 @@ export default function Envios() {
   const sendable = data.filter((p) => !p.send_queued);
   const send = (p: PendingSend, other?: string) =>
     act.run(() => api.requestSend(p.client_id, p.year, p.month, other), `Envio de ${p.client_name} colocado na fila. Sai no próximo ciclo (até ~1 hora) — ou na hora, se você rodar o "worker" no GitHub.`, reload);
+  const attach = (p: PendingSend, files: File[]) =>
+    act.run(async () => { for (const f of files) await api.addAttachment(p.client_id, p.year, p.month, f); }, `${files.length} arquivo(s) anexado(s) ao envio de ${p.client_name}.`, reload);
+  const remove = (p: PendingSend, id: string) => act.run(() => api.removeAttachment(id), "Anexo removido.", reload);
   const sendAll = () => {
     if (!window.confirm(`Enviar AGORA os arquivos de ${sendable.length} cliente(s) às respectivas contabilidades?\n\nCada um vai para o e-mail mostrado na tabela.`)) return;
     act.run(() => api.requestSendAll(), "Envio de todos colocado na fila. Sai no próximo ciclo (até ~1 hora).", reload);
@@ -69,8 +85,8 @@ export default function Envios() {
       <Section title={`Aguardando envio (${data.length})`} right={admin && sendable.length > 0 ? <button disabled={act.busy} onClick={sendAll}>Enviar todos ({sendable.length})</button> : null}>
         {data.length === 0 ? <p className="muted">Nada aguardando envio. ✓</p> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>Cliente</th><th>Competência</th><th>Arquivos</th><th>Destinatário</th><th></th></tr></thead>
-            <tbody>{data.map((p) => <Row key={`${p.client_id}-${p.year}-${p.month}`} p={p} onSend={send} busy={act.busy} admin={admin} />)}</tbody>
+            <thead><tr><th>Cliente</th><th>Competência</th><th>Arquivos</th><th>Anexos extras</th><th>Destinatário</th><th></th></tr></thead>
+            <tbody>{data.map((p) => <Row key={`${p.client_id}-${p.year}-${p.month}`} p={p} onSend={send} onAttach={attach} onRemove={remove} busy={act.busy} admin={admin} />)}</tbody>
           </table></div>
         )}
       </Section>
