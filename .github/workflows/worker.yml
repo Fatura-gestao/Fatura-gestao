@@ -68,8 +68,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Processar a fila (sai quando esvaziar)
         run: npm run worker:once
-      - name: Screenshots de erro (se houver)
-        if: failure()
+      - name: Screenshots de erro (se houver) — guardados 7 dias; também quando o job termina "com sucesso" mas uma coleta falhou
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: erros-${{ github.run_id }}
