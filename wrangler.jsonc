@@ -1,0 +1,10 @@
+{
+  // Hospedagem do painel (site estático) no Cloudflare Workers/Pages.
+  // O build gera a pasta dist; o Worker apenas serve esses arquivos.
+  "name": "fatura-gestao",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
