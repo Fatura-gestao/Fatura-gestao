@@ -1,8 +1,11 @@
 {
-  // Hospedagem do painel (site estático) no Cloudflare Workers/Pages.
-  // O build gera a pasta dist; o Worker apenas serve esses arquivos.
+  // Hospedagem do painel (site estático) no Cloudflare Workers.
+  // O "deploy" gera o painel (build.command) e publica a pasta dist.
   "name": "fatura-gestao",
   "compatibility_date": "2025-01-01",
+  "build": {
+    "command": "npm run build:panel"
+  },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
