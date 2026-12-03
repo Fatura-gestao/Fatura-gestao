@@ -276,9 +276,9 @@ begin
   grant execute on function is_valid_cnpj(text) to authenticated;
 end $$;
 
--- Download dos arquivos (Supabase Storage): usuário do painel lê o bucket "xmls" (URL assinada de curta duração).
+-- Download dos arquivos (Supabase Storage): usuário do painel lê o bucket "xmls" ou "fatura_xml" (URL assinada de curta duração).
 do $$ begin
   if to_regclass('storage.objects') is not null then
-    execute $p$create policy panel_read_artifacts on storage.objects for select to authenticated using (bucket_id = 'xmls' and public.panel_can_read())$p$;
+    execute $p$create policy panel_read_artifacts on storage.objects for select to authenticated using (bucket_id in ('xmls','fatura_xml') and public.panel_can_read())$p$;
   end if;
 end $$;

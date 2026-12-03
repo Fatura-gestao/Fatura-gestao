@@ -39,7 +39,7 @@ Dê duplo clique em **`tools/gerar-chaves.html`** (abre no navegador; funciona *
 
 ## 5. Supabase (≈ 10 min)
 1. Conta (pode entrar com o GitHub) → novo projeto, região **South America (São Paulo)**. Guarde a senha do banco.
-2. **Storage** → *New bucket* → nome **`xmls`**, **privado** (o nome precisa ser exatamente `xmls`).
+2. **Storage** → *New bucket* → nome **`xmls`** (ou `fatura_xml`; são os dois nomes aceitos), **privado**. Use o mesmo nome em `STORAGE_BUCKET` e `VITE_STORAGE_BUCKET`.
 3. **Authentication → Sign In / Providers → Email**: **desligue "Allow new users to sign up"** (só entra quem você criar) e mantenha *Confirm email* desligado, se quiser criar usuários já confirmados.
 4. **Connect** → string do **Session pooler** → `DATABASE_URL`. **Project Settings → API** → `SUPABASE_URL`, a chave **anon** (vai no painel) e a **service_role** (só no robô — **nunca** no painel).
 5. Preencha `PREENCHER-segredos.txt` e cadastre os segredos no GitHub (passo 3). Rode o workflow **worker** uma vez: ele **cria as tabelas** (migrations) sozinho.
