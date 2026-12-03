@@ -1,14 +1,12 @@
 # Worker online e gratuito: verifica se há trabalho (barato, ~1 min) e, só então, roda o navegador.
-# Frequência pensada para o limite de 2.000 min/mês de repositório PRIVADO: de hora em hora nos dias 1–7
-# (a coleta é no dia 2; os demais dias servem de reserva/retentativa) e a cada 6 h no resto do mês (~265 min/mês).
-# Em repositório público não há limite de minutos: pode trocar por "*/30 * * * *".
-# Também pode ser disparado à mão (Actions → worker → Run workflow), p.ex. após "Executar agora" no painel.
+# De hora em hora (~720 min/mês de um total de 2.000 grátis no repositório PRIVADO): a coleta roda nos dias 1–2 (dia 2 = nova tentativa
+# se o dia 1 falhou) e os envios pedidos no painel ("Enviar"/"Enviar todos") saem no ciclo seguinte, sem abrir navegador.
+# Para sair NA HORA: Actions → worker → Run workflow (botão verde).
 name: worker
 
 on:
   schedule:
-    - cron: "5 * 1-7 * *"      # horário UTC; o horário do cliente (process_time, fuso) é respeitado pelo scheduler
-    - cron: "5 */6 8-31 * *"   # resto do mês: também mantém o Supabase gratuito "acordado" e pega "Executar agora"
+    - cron: "5 * * * *"        # horário UTC; o horário do cliente (process_time, fuso) é respeitado pelo scheduler; também mantém o Supabase "acordado"
   workflow_dispatch: {}
 
 # nunca dois workers ao mesmo tempo (o banco também garante 1 job por cliente)
@@ -22,11 +20,27 @@ permissions:
 env:
   DATABASE_URL: ${{ secrets.DATABASE_URL }}
   DB_SSL: require
+  STORAGE_DRIVER: supabase
+  SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+  SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+  STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
+  ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+  ENCRYPTION_KEY_VERSION: ${{ secrets.ENCRYPTION_KEY_VERSION }}
+  ENCRYPTION_KEY_PREVIOUS: ${{ secrets.ENCRYPTION_KEY_PREVIOUS }}
+  RSA_PRIVATE_KEY: ${{ secrets.RSA_PRIVATE_KEY }}   # abre as senhas cifradas pelo painel (tools/gerar-chaves.html)
+  EMAIL_DRIVER: smtp
+  EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+  SMTP_HOST: ${{ secrets.SMTP_HOST }}
+  SMTP_PORT: ${{ secrets.SMTP_PORT }}
+  SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+  SMTP_USER: ${{ secrets.SMTP_USER }}
+  SMTP_PASS: ${{ secrets.SMTP_PASS }}
+  PANEL_URL: ${{ vars.PANEL_URL }}
 
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     outputs:
       pending: ${{ steps.tick.outputs.pending }}
     steps:
@@ -36,6 +50,8 @@ jobs:
       - run: npm ci
       - id: tick
         run: npm run ci:tick
+      - name: Enviar os e-mails pedidos no painel (sem navegador)
+        run: npm run ci:send
 
   work:
     needs: tick
@@ -43,21 +59,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      STORAGE_DRIVER: supabase
-      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
-      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
-      ENCRYPTION_KEY_VERSION: ${{ secrets.ENCRYPTION_KEY_VERSION }}
-      ENCRYPTION_KEY_PREVIOUS: ${{ secrets.ENCRYPTION_KEY_PREVIOUS }}
-      RSA_PRIVATE_KEY: ${{ secrets.RSA_PRIVATE_KEY }}   # abre as senhas cifradas pelo painel (tools/gerar-chaves.html)
-      EMAIL_DRIVER: smtp
-      EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-      SMTP_HOST: ${{ secrets.SMTP_HOST }}
-      SMTP_PORT: ${{ secrets.SMTP_PORT }}
-      SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
-      SMTP_USER: ${{ secrets.SMTP_USER }}
-      SMTP_PASS: ${{ secrets.SMTP_PASS }}
       WORKER_CONCURRENCY: "2"
       HEADLESS: "true"
     steps:

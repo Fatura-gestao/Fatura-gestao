@@ -4,13 +4,15 @@
 | Tema | Decisão |
 |---|---|
 | URL do sistema | `https://app.faturagestao.com.br` (sem acento) |
-| Quando coletar | **Dia 02** de cada mês |
-| O que coletar | **Mês anterior inteiro**: em 02/12/2026 → 01/11 a 30/11/2026 (28/29/30/31 automático) |
-| Resolve o "outubro → setembro" do briefing | competência = mês anterior à execução ⇒ `send_month_offset = 1`, janela `2..2` (padrão do banco) |
+| Quando coletar | **Dia 01** de cada mês; se falhar, **avisa por e-mail** e **tenta de novo no dia 02** (e nos dias úteis seguintes, até 3 dias, se ainda falhar) |
+| O que coletar | **Mês anterior inteiro**: em 01/12/2026 → 01/11 a 30/11/2026 (28/29/30/31 automático) |
+| Resolve o "outubro → setembro" do briefing | competência = mês anterior à execução ⇒ `send_month_offset = 1`, janela `1..2` (padrão do banco; o dia 2 só roda se o dia 1 não concluiu) |
 | Estados | **APROVADO e CANCELADO** (uma busca para cada) |
 | Download | Um **ZIP** de XMLs **e** o **relatório PDF** (o PDF sai do botão "Gerar PDF" → "Relatório de XMLs"; ver `02-FLUXO-TELAS.md`) |
 | **Nome dos arquivos** | `<Empresa> - <MM-AAAA> - Autorizado\|Cancelado` (+ `.zip`/`.pdf`). O robô **renomeia ao salvar** |
-| **Painel de XMLs** | É o centro: todos os arquivos e relatórios de **todos os clientes** vão para lá; ele mostra histórico, enviados e o e-mail de destino; o envio parte do painel automaticamente |
+| **Painel de XMLs** | É o centro: todos os arquivos e relatórios de **todos os clientes** vão para lá; ele mostra histórico, enviados e o e-mail de destino |
+| **Envio ao contador** | **Manual (padrão)**: a coleta **guarda** os arquivos no painel e **espera o seu comando**. Aba **Envios**: **"Enviar todos"** (de uma vez) ou **"Enviar"** por cliente — e **"Outro e-mail…"** para informar o destinatário caso algo esteja errado/faltando. O pedido sai no próximo ciclo do worker (até ~1 h) ou na hora com *Actions → worker → Run workflow*. Por cliente dá para voltar ao **Automático** (coleta e já envia) em Clientes → Configurações |
+| **Aviso de erro** | Quando uma coleta ou envio falha de vez, os administradores recebem um **e-mail** (Zoho) com cliente, competência e erro; o painel também mostra em "Precisa de atenção". Para mandar a outro endereço: `system_settings` chave `notify.admin_email` |
 | PDF no e-mail | **Sim** (`attach_report_pdf = true`) |
 | Onde roda | **Online e gratuito** — GitHub Actions + Supabase (ver `04-DEPLOY-GRATUITO.md`) |
 | Mês sem XML | Sucesso com 0 arquivos, **sem e-mail** (`notify_when_empty` liga o aviso) |
@@ -18,7 +20,7 @@
 | Contabilidade | **Uma por cliente**. O e-mail correto é **lido do próprio sistema do cliente** (Configurações → Dados do contador); se não for possível, usa o cadastrado no painel. Política por cliente: `REMOTE_PREFERRED` (padrão) ou `MANUAL_ONLY` |
 | Provedor de e-mail | **O mesmo do sistema Fatura: Zoho SMTP** (`smtp.zoho.com`, porta **465**, **SSL**, autenticação SMTP) — o sistema do cliente também envia XML/PDF por ele |
 
-**Feriados:** o dia 02 pode cair em feriado/fim de semana (ex.: 02/11 é Finados). O padrão por cliente é **deslocar para o próximo dia útil** (`process_holidays=false`, `non_business_policy=next_business_day`); feriados nacionais são calculados (`lib/dates/holidays.ts`) e a tabela `holidays` recebe os estaduais/municipais. Para rodar mesmo em feriado, `process_holidays=true`.
+**Feriados:** os dias 01/02 podem cair em feriado/fim de semana (ex.: 02/11 é Finados). O padrão por cliente é **deslocar para o próximo dia útil** (`process_holidays=false`, `non_business_policy=next_business_day`); feriados nacionais são calculados (`lib/dates/holidays.ts`) e a tabela `holidays` recebe os estaduais/municipais. Para rodar mesmo em feriado, `process_holidays=true`.
 
 **Relatório PDF:** confirmado que vai junto no e-mail. Se algum cliente não quiser, `attach_report_pdf=false`.
 
@@ -28,8 +30,9 @@ scheduler ─► enqueue_execution (1 execução ativa por cliente+competência,
 worker ─► claim_next_job (1 cliente por vez, lease) ─► processJob
    LOGIN (fecha pop-up do plano) ► XML_PAGE ► COLLECTING   (Playwright; por estado: buscar → baixar ZIP → conferir total/CNPJ → gerar PDF)
    DOWNLOADED ► PROCESSING   (ledger por XML: hash+chave; dedupe; ZIP e PDF renomeados vão ao storage = "artefatos")
-   READY_TO_SEND ► SENDING   (artefatos → e-mails por tamanho, idempotentes; ZIP grande é refeito em "(parte 1 de N)")
-   SENT                      (competência SENT; temporários apagados)
+   READY_TO_SEND             (modo MANUAL: PARA AQUI — competência COLLECTED, arquivos guardados no painel, nenhum e-mail)
+painel "Enviar"/"Enviar todos" ─► job SEND_EMAIL ─► SENDING (artefatos → e-mails por tamanho, idempotentes; ZIP grande é refeito em "(parte 1 de N)")
+   SENT                      (competência SENT; temporários apagados)   [modo AUTOMÁTICO: segue direto para SENDING depois da coleta]
 cleanup (diário) ─► exclui o arquivo físico após a retenção; o histórico permanece
 ```
 - **Dois níveis de registro:** `xml_files` = **um registro por XML** (hash, chave de 44 dígitos, estado; sem arquivo físico) e `artifacts` = os **arquivos entregues** (ZIP/PDF, com o nome final e o caminho no storage). O painel lista artefatos (baixar/ver) e conta XMLs.

@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { encryptPasswordForWorker } from "@/lib/crypto/rsa-web";
 import type {
-  ArtifactRow, ClientDetail, ClientRow, CredentialsView, DashboardData, ExecutionDetail, ExecutionFilters, ExecutionRow, PanelApi, Role, SettingsRow, Session, UserRow,
+  ArtifactRow, ClientDetail, ClientRow, CredentialsView, DashboardData, ExecutionDetail, ExecutionFilters, ExecutionRow, PanelApi, PendingSend, Role, SettingsRow, Session, UserRow,
 } from "./types";
 
 export type PanelConfig = { supabaseUrl: string; anonKey: string; passwordPublicKey: string; bucket?: string };
@@ -104,6 +104,9 @@ export function createSupabaseApi(cfg: PanelConfig): PanelApi {
       const logsR = await sb.from("logs").select("id, ts, level, event, stage, message").eq("execution_id", id).order("ts").limit(300); // só admin (RLS); viewer recebe []
       return { execution, steps, artifacts, deliveries, logs: (logsR.data ?? []) as ExecutionDetail["logs"] };
     },
+    async pendingSends() { return (await rpc<PendingSend[] | null>("panel_pending_sends", {})) ?? []; },
+    async requestSend(clientId, year, month, recipient) { await rpc("panel_request_send", { p_client: clientId, p_year: year, p_month: month, p_recipient: recipient?.trim() || null }); },
+    async requestSendAll() { return Number(await rpc<number>("panel_request_send_all", {})); },
     async retry(id) { const r = await rpc<{ id: string; code: string }[]>("panel_retry", { p_execution: id }); return r[0]!; },
     async cancel(id) { return rpc<"CANCELLED" | "REQUESTED" | "NOOP">("panel_cancel", { p_execution: id }); },
     async downloadUrl(a) {

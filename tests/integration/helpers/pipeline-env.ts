@@ -49,7 +49,8 @@ export async function startSmtp(): Promise<Smtp> {
 
 export type Env = Awaited<ReturnType<typeof setupPipeline>>;
 
-export async function setupPipeline(o: { mock?: MockOptions; password?: string } = {}) {
+/** Os testes antigos cobrem o envio automático; passe sendMode:"MANUAL" para o fluxo "guarda e espera o comando". */
+export async function setupPipeline(o: { mock?: MockOptions; password?: string; sendMode?: "MANUAL" | "AUTO" } = {}) {
   const db = await createTestDb();
   const cnpj = makeCnpj("112223330001");
   const site: MockSite = await startMockSite({ cnpj, accountantEmail: "contab-x@exemplo.test", ...o.mock }); // o ZIP do site traz o CNPJ do cliente no nome
@@ -67,6 +68,7 @@ export async function setupPipeline(o: { mock?: MockOptions; password?: string }
     name: "Cliente X", cnpj, accountingEmail: "contab-x@exemplo.test",
     username: "cliente", password: o.password ?? "S3nha!Secreta", systemUrl: site.url,
   }, ring);
+  await db.pool.query("update client_settings set send_mode=$2 where client_id=$1", [clientId, o.sendMode ?? "AUTO"]);
   const deps: PipelineDeps = {
     pool: db.pool, storage, email: new SmtpEmailProvider({ host: "127.0.0.1", port: smtp.port, timeoutMs: 5000 }), ring,
     workerId: "w-test", emailFrom: "robo@exemplo.test", workDir: join(base, "work"), errorsDir: join(base, "errors"),

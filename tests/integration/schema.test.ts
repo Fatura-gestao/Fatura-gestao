@@ -14,7 +14,7 @@ describe("migrations", () => {
   it("são idempotentes e protegidas contra edição", async () => {
     expect(await migrate(db.url, () => {})).toEqual([]);
     const { rows } = await pool.query("select count(*)::int n from schema_migrations");
-    expect(rows[0].n).toBe(7);
+    expect(rows[0].n).toBe(8);
   });
   it("RLS ligado em todas as tabelas de negócio", async () => {
     const { rows } = await pool.query(
@@ -52,10 +52,10 @@ describe("destinatário (0006)", () => {
 });
 
 describe("regras de dados", () => {
-  it("padrão confirmado: coleta no dia 02 do mês seguinte à competência, PDF anexado", async () => {
+  it("padrão confirmado: coleta nos dias 1–2 (mês anterior inteiro), PDF anexado, envio manual", async () => {
     const id = await insertClient(pool);
-    const { rows } = await pool.query("select send_month_offset, send_day_start, send_day_end, attach_report_pdf from client_settings where client_id=$1", [id]);
-    expect(rows[0]).toEqual({ send_month_offset: 1, send_day_start: 2, send_day_end: 2, attach_report_pdf: true });
+    const { rows } = await pool.query("select send_month_offset, send_day_start, send_day_end, attach_report_pdf, send_mode from client_settings where client_id=$1", [id]);
+    expect(rows[0]).toEqual({ send_month_offset: 1, send_day_start: 1, send_day_end: 2, attach_report_pdf: true, send_mode: "MANUAL" });
   });
   it("senha em texto puro é rejeitada pelo banco", async () => {
     const id = await insertClient(pool);

@@ -43,7 +43,7 @@ export type ClientRuntime = {
     collectionDayStart: number; collectionDayEnd: number | null; sendDayStart: number; sendDayEnd: number; sendMonthOffset: number | null;
     processWeekends: boolean; processHolidays: boolean; nonBusinessPolicy: "skip" | "next_business_day";
     processTime: string; timezone: string; maxAttempts: number; retentionDays: number; errorRetentionDays: number;
-    statesToCollect: ("APROVADO" | "CANCELADO")[]; allowHomologation: boolean; notifyWhenEmpty: boolean; attachReportPdf: boolean;
+    statesToCollect: ("APROVADO" | "CANCELADO")[]; allowHomologation: boolean; notifyWhenEmpty: boolean; attachReportPdf: boolean; sendMode: "MANUAL" | "AUTO";
     emailSubjectTemplate: string; emailBodyTemplate: string; maxEmailBytes: number;
   };
 };
@@ -63,7 +63,7 @@ export async function loadClientRuntime(db: Db, clientId: string, ring: KeyRing)
       sendMonthOffset: r.send_month_offset, processWeekends: r.process_weekends, processHolidays: r.process_holidays, nonBusinessPolicy: r.non_business_policy,
       processTime: String(r.process_time).slice(0, 5), timezone: r.timezone, maxAttempts: r.max_attempts, retentionDays: r.retention_days,
       errorRetentionDays: r.error_retention_days, statesToCollect: r.states_to_collect, allowHomologation: r.allow_homologation,
-      notifyWhenEmpty: r.notify_when_empty, attachReportPdf: r.attach_report_pdf, emailSubjectTemplate: r.email_subject_template,
+      notifyWhenEmpty: r.notify_when_empty, attachReportPdf: r.attach_report_pdf, sendMode: r.send_mode, emailSubjectTemplate: r.email_subject_template,
       emailBodyTemplate: r.email_body_template, maxEmailBytes: Number(r.max_email_bytes),
     },
   };

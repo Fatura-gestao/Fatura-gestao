@@ -11,6 +11,9 @@ const MAP: Record<string, string> = {
   PASSWORD_NOT_ENCRYPTED: "A senha não foi cifrada. Recarregue a página e tente de novo.",
   MISSING_FIELDS: "Preencha todos os campos obrigatórios.",
   NOT_FOUND: "Registro não encontrado.",
+  NOTHING_TO_SEND: "Não há arquivos aguardando envio para este cliente e competência (talvez já tenham sido enviados).",
+  INVALID_RECIPIENT: "E-mail do destinatário inválido.",
+  INVALID_SEND_MODE: "Modo de envio inválido.",
   INVALID_ROLE: "Papel inválido.",
 };
 

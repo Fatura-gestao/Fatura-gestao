@@ -22,6 +22,7 @@ export function stageLabel(stage: Stage): string {
 
 export function statusLabel(status: ExecutionStatus, stage?: Stage, ctx: { totalFiles?: number } = {}): string {
   if (stage === "MANUAL_AUTH_REQUIRED") return "AUTENTICAÇÃO MANUAL NECESSÁRIA";
+  if (status === "SUCCESS" && stage === "READY_TO_SEND") return ctx.totalFiles === 0 ? "SEM ARQUIVOS NO PERÍODO" : "AGUARDANDO ENVIO"; // coletado e guardado no painel
   if (status === "SUCCESS" && ctx.totalFiles === 0) return "SEM ARQUIVOS NO PERÍODO"; // mês sem XML: sucesso, mas nada foi enviado
   switch (status) {
     case "PENDING": return "AGUARDANDO";

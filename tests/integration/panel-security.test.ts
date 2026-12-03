@@ -75,11 +75,11 @@ describe("viewer: só leitura, sem segredos", () => {
 
 describe("admin: ações por função, com auditoria", () => {
   let client: string;
-  it("cadastra cliente (CNPJ validado no banco) e as configurações padrão (dia 02, mês +1)", async () => {
+  it("cadastra cliente (CNPJ validado no banco) e as configurações padrão (dia 01, mês +1)", async () => {
     await expect(asAdmin((q) => q("select panel_save_client($1)", [JSON.stringify({ name: "X", cnpj: "11111111111111" })]))).rejects.toMatchObject({ message: "INVALID_CNPJ" });
     client = (await asAdmin((q) => q("select panel_save_client($1) id", [JSON.stringify({ name: "Cliente Painel", cnpj: "12.345.678/0001-95", accounting_email: "", extra_emails: ["c@x.test"] })]))).rows[0].id;
     const r = (await pool.query("select c.cnpj, c.accounting_email, c.extra_emails, s.send_month_offset, s.send_day_start from clients c join client_settings s on s.client_id=c.id where c.id=$1", [client])).rows[0];
-    expect(r).toEqual({ cnpj: valid, accounting_email: null, extra_emails: ["c@x.test"], send_month_offset: 1, send_day_start: 2 });
+    expect(r).toEqual({ cnpj: valid, accounting_email: null, extra_emails: ["c@x.test"], send_month_offset: 1, send_day_start: 1 });
   });
   it("edita parcialmente (campos ausentes não mudam), desativa e reativa", async () => {
     await asAdmin((q) => q("select panel_save_client($1)", [JSON.stringify({ id: client, name: "Renomeado", recipient_source: "MANUAL_ONLY" })]));

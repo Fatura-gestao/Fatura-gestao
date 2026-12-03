@@ -5,6 +5,7 @@ import { Ctx } from "./ctx";
 import Client from "./pages/Client";
 import Clients from "./pages/Clients";
 import Dashboard from "./pages/Dashboard";
+import Envios from "./pages/Envios";
 import Executions, { ExecutionPage } from "./pages/Executions";
 import { Login } from "./pages/Login";
 import Users from "./pages/Users";
@@ -22,7 +23,7 @@ export function App({ api, Router = HashRouter }: Props) {
         <header className="top">
           <strong>Painel de XMLs</strong>
           <nav>
-            <NavLink to="/" end>Painel</NavLink><NavLink to="/clientes">Clientes</NavLink><NavLink to="/execucoes">Execuções</NavLink><NavLink to="/erros">Erros</NavLink>
+            <NavLink to="/" end>Painel</NavLink><NavLink to="/clientes">Clientes</NavLink><NavLink to="/envios">Envios</NavLink><NavLink to="/execucoes">Execuções</NavLink><NavLink to="/erros">Erros</NavLink>
             {session.role === "admin" && <NavLink to="/usuarios">Usuários</NavLink>}
           </nav>
           <span className="who">{session.email} <small>({session.role === "admin" ? "administrador" : "somente leitura"})</small>
@@ -33,6 +34,7 @@ export function App({ api, Router = HashRouter }: Props) {
             <Route path="/" element={<Dashboard />} />
             <Route path="/clientes" element={<Clients />} />
             <Route path="/clientes/:id" element={<Client />} />
+            <Route path="/envios" element={<Envios />} />
             <Route path="/execucoes" element={<Executions />} />
             <Route path="/execucoes/:id" element={<ExecutionPage />} />
             <Route path="/erros" element={<Executions errorsOnly />} />

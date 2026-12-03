@@ -174,8 +174,10 @@ function SettingsForm({ d, reload }: { d: ClientDetail; reload: () => void }) {
       <form onSubmit={save} className="grid" aria-label="Configurações">
         <label>Mês do envio em relação à competência<select disabled={off} value={f.send_month_offset ?? ""} onChange={num("send_month_offset", true)}>
           <option value="">Não definido (não agenda sozinho)</option><option value={1}>Mês seguinte (ex.: coleta em dezembro traz novembro)</option><option value={0}>Mesmo mês</option><option value={-1}>Mês anterior</option></select></label>
-        <label>Dia inicial do envio<input disabled={off} type="number" min={1} max={31} value={f.send_day_start} onChange={num("send_day_start")} /></label>
-        <label>Dia final do envio<input disabled={off} type="number" min={1} max={31} value={f.send_day_end} onChange={num("send_day_end")} /></label>
+        <label>Envio ao contador<select disabled={off} value={f.send_mode} onChange={(e) => setF((x) => ({ ...x, send_mode: e.target.value as "MANUAL" | "AUTO" }))}>
+          <option value="MANUAL">Manual — guarda no painel e espera o meu comando (recomendado)</option><option value="AUTO">Automático — coleta e já envia</option></select></label>
+        <label>Dia inicial da coleta<input disabled={off} type="number" min={1} max={31} value={f.send_day_start} onChange={num("send_day_start")} /></label>
+        <label>Dia final da coleta (nova tentativa)<input disabled={off} type="number" min={1} max={31} value={f.send_day_end} onChange={num("send_day_end")} /></label>
         <label>Horário<input disabled={off} type="time" value={f.process_time.slice(0, 5)} onChange={(e) => setF((x) => ({ ...x, process_time: e.target.value }))} /></label>
         <label>Tentativas máximas<input disabled={off} type="number" min={1} max={10} value={f.max_attempts} onChange={num("max_attempts")} /></label>
         <label>Retenção dos arquivos (dias)<input disabled={off} type="number" min={0} value={f.retention_days} onChange={num("retention_days")} /></label>

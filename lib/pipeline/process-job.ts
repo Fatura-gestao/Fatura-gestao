@@ -8,12 +8,14 @@ import { loadClientRuntime, type ClientRuntime } from "@/lib/clients/repo";
 import type { KeyRing } from "@/lib/crypto/secrets";
 import { AutomationError, classifyError } from "@/lib/domain/errors";
 import { artifactFileName } from "@/lib/domain/naming";
-import { resolveRecipient } from "@/lib/domain/recipient";
+import { parseRecipients, resolveRecipient } from "@/lib/domain/recipient";
 import { RESUME_STAGE, deriveStatus, errorStageFor, isErrorStage, type Stage } from "@/lib/domain/state-machine";
 import { splitIntoParts } from "@/lib/email/chunking";
 import { renderTemplate, subjectWithPart } from "@/lib/email/template";
 import type { EmailProvider } from "@/lib/email/types";
 import { makeLogger, type Logger } from "@/lib/logger/db-logger";
+import { notifyAdmins, panelLink } from "@/lib/notify/alert";
+import { todayInTimezone } from "@/lib/dates/calendar";
 import { DEFAULT_BACKOFF, computeBackoffMs, shouldRetry, type BackoffConfig } from "@/lib/queue/backoff";
 import { finishJob, heartbeat, retryJob, type JobRow } from "@/lib/queue/jobs";
 import { login } from "@/automation/login/login";
@@ -56,6 +58,7 @@ const STAGE_OF_STEP = (step: string): Stage | null =>
 export async function processJob(deps: PipelineDeps, job: JobRow): Promise<void> {
   const { pool } = deps;
   if (job.type === "TEST_ACCESS" && job.client_id) return processTestAccess(deps, job);
+  if (job.type === "SEND_EMAIL" && job.client_id) return processSendJob(deps, job);
   if (job.type !== "COLLECT" || !job.execution_id) {
     await finishJob(pool, job, deps.workerId, "FAILED", { code: "UNKNOWN", stage: "PROCESSING_ERROR", message: `Tipo de job não suportado: ${job.type}` });
     return;
@@ -114,6 +117,19 @@ export async function processJob(deps: PipelineDeps, job: JobRow): Promise<void>
     }
     await setStage("READY_TO_SEND");
     await checkpoint();
+    // Modo MANUAL (padrão): os arquivos ficam guardados no painel esperando o comando de envio.
+    // Exceção: retomada explícita de falha de e-mail (resume === READY_TO_SEND) — quem pediu "tentar de novo" quer o envio.
+    if (client.settings.sendMode === "MANUAL" && resume !== "READY_TO_SEND") {
+      const ready = Number((await pool.query(
+        `select count(*) n from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and kind='ZIP' and status='READY' and deleted_at is null and storage_path is not null`,
+        [client.id, exec.competency_year, exec.competency_month])).rows[0].n);
+      const compStatus = ready > 0 ? "COLLECTED" : foundTotal === 0 ? (client.settings.notifyWhenEmpty ? "COLLECTED" : "EMPTY") : "SENT";
+      await pool.query(`update executions set status='SUCCESS', stage='READY_TO_SEND', finished_at=now() where id=$1`, [exec.id]);
+      await pool.query(`update competencies set status=$2, completed_at=now() where id=$1`, [exec.competency_id, compStatus]);
+      await finishJob(pool, job, deps.workerId, "SUCCESS");
+      await log.info("COLLECTION_FINISHED", compStatus === "COLLECTED" ? `arquivos guardados no painel, aguardando o comando de envio (${ready} ZIP)` : compStatus === "EMPTY" ? "mês sem XML: nada a enviar" : "todos os XMLs já haviam sido enviados antes", "READY_TO_SEND");
+      return;
+    }
     await setStage("SENDING");
     await sendPending(deps, client, exec, log, checkpoint, workDir, foundTotal);
 
@@ -258,7 +274,7 @@ async function insertLedger(pool: Pool, exec: any, client: ClientRuntime, state:
 }
 
 // ─────────────────────────── envio de e-mail ───────────────────────────
-async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any, log: Logger, checkpoint: () => Promise<void>, workDir: string, foundTotal: number | null) {
+async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any, log: Logger, checkpoint: () => Promise<void>, workDir: string, foundTotal: number | null, overrideTo?: string | null) {
   const { pool, storage } = deps;
   const s = client.settings;
   const rows = (await pool.query(
@@ -274,7 +290,11 @@ async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any,
     return;
   }
   // Quem recebe: o e-mail lido em "Dados do contador" (padrão) ou o cadastrado no painel. Sem nenhum ⇒ erro claro (não retenta).
-  const rec = resolveRecipient({ policy: client.recipientSource, remote: client.remoteAccountantEmail, registered: client.accountingEmail, extraCc: client.extraEmails });
+  const override = overrideTo ? parseRecipients(overrideTo)[0] : undefined;
+  const rec = override
+    ? { to: override, cc: parseRecipients(client.extraEmails.join(";")).filter((e) => e !== override), source: "MANUAL" as const, differsFromRegistered: false }
+    : resolveRecipient({ policy: client.recipientSource, remote: client.remoteAccountantEmail, registered: client.accountingEmail, extraCc: client.extraEmails });
+  if (override) await log.info("RECIPIENT_OVERRIDE", `envio com destinatário informado no painel: ${override}`, "SENDING");
   const recipients = { to: rec.to, cc: rec.cc };
   await pool.query("update executions set recipient_email=$2, recipient_source=$3 where id=$1", [exec.id, rec.to, rec.source]);
   if (rec.differsFromRegistered) await log.warn("RECIPIENT_DIFFERS", `e-mail do sistema do cliente (${rec.to}) é diferente do cadastrado no painel (${client.accountingEmail}); usando o do sistema`, "SENDING");
@@ -391,6 +411,7 @@ async function handleFailure(deps: PipelineDeps, client: ClientRuntime, exec: an
     await pool.query(`update competencies set status='FAILED' where id=$1 and status <> 'SENT'`, [exec.competency_id]);
     await finishJob(pool, job, deps.workerId, "FAILED", err);
     await log.error("EXECUTION_FAILED", `sem mais tentativas: ${c.code}`, errStage);
+    await alertFailure(deps, client, exec, c, errStage, job.attempts, inSend ? "envio" : "coleta");
   }
 }
 
@@ -415,5 +436,82 @@ async function processTestAccess(deps: PipelineDeps, job: JobRow): Promise<void>
     await pool.query("update client_credentials set last_test_at=now(), last_test_status='FAILED', last_test_message=$2 where client_id=$1", [client.id, msg]);
     await finishJob(pool, job, deps.workerId, "FAILED", { code: c.code, stage: c.stage, message: msg });
     await log.error("TEST_ACCESS_FAILED", msg, c.stage);
+  }
+}
+
+// ─────────────────────────── aviso de falha ───────────────────────────
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** E-mail aos administradores quando uma coleta/envio falha de vez (sem mais tentativas imediatas). Nunca lança. */
+async function alertFailure(deps: PipelineDeps, client: ClientRuntime, exec: any, c: { code: string; message: string }, stage: string, attempts: number, what: "coleta" | "envio") {
+  const comp = `${pad2(exec.competency_month)}/${exec.competency_year}`;
+  const day = Number(todayInTimezone(new Date(), client.settings.timezone).slice(8, 10));
+  const auto = what === "coleta" && exec.trigger === "scheduled" && day < client.settings.sendDayEnd + 3;
+  const next = auto
+    ? "O sistema tentará novamente sozinho no próximo dia útil. Se continuar falhando, use \"Tentar novamente\" no painel."
+    : what === "envio" ? "Os arquivos continuam guardados no painel. Confira o e-mail do destinatário e use \"Enviar\" de novo." : "Não há nova tentativa automática: use \"Tentar novamente\" no painel.";
+  const text = [
+    `Cliente: ${client.name} (CNPJ ${client.cnpj})`, `Competência: ${comp}`, `O que falhou: ${what} (etapa ${stage}, ${attempts} tentativa(s))`,
+    `Erro: ${c.code} — ${redact(c.message, [client.password])}`, "", next,
+  ].join("\n") + panelLink();
+  await notifyAdmins(deps, `[Painel de XMLs] Falha na ${what} — ${client.name} (${comp})`, text);
+}
+
+// ─────────────────────────── envio pedido pelo painel (um cliente ou todos) ───────────────────────────
+/** Job SEND_EMAIL: manda ao contador os arquivos já guardados da competência. Não abre navegador. */
+async function processSendJob(deps: PipelineDeps, job: JobRow): Promise<void> {
+  const { pool } = deps;
+  const { year, month, recipient } = job.payload as { year?: number; month?: number; recipient?: string | null };
+  const fail = (message: string) => finishJob(pool, job, deps.workerId, "FAILED", { code: "UNKNOWN", stage: "PROCESSING_ERROR", message });
+  if (!year || !month) return fail("Job de envio sem competência");
+  const exec = (await pool.query(
+    `select e.* from executions e join competencies co on co.id = e.competency_id where co.client_id=$1 and co.year=$2 and co.month=$3 order by e.created_at desc limit 1`,
+    [job.client_id, year, month])).rows[0];
+  if (!exec) return fail("Competência sem execução de coleta");
+  const client = await loadClientRuntime(pool, job.client_id!, deps.ring);
+  const log = makeLogger(pool, { clientId: client.id, executionId: exec.id, executionCode: exec.code, jobId: job.id, secrets: [client.password] });
+
+  const lease = deps.leaseSeconds ?? 300;
+  let lost = false;
+  const hb = setInterval(() => { heartbeat(pool, job.id, deps.workerId, lease).then((ok) => { if (!ok) lost = true; }, () => {}); }, (lease * 1000) / 3);
+  hb.unref();
+  const checkpoint = async () => {
+    if (lost) throw new LeaseLost();
+    if ((await pool.query("select cancel_requested from jobs where id=$1", [job.id])).rows[0]?.cancel_requested) throw new JobCancelled();
+  };
+  const workDir = join(deps.workDir, `${exec.code}-envio-${job.id.slice(0, 8)}`);
+  try {
+    await pool.query(`update executions set status='RUNNING', stage='SENDING', error_code=null, error_stage=null, error_message=null, finished_at=null where id=$1`, [exec.id]);
+    await log.info("SEND_STARTED", `envio pedido no painel (tentativa ${job.attempts}/${job.max_attempts})`, "SENDING");
+    await checkpoint();
+    await sendPending(deps, client, exec, log, checkpoint, workDir, exec.expected_files, recipient);
+    await pool.query(`update executions set status='SUCCESS', stage='SENT', finished_at=now() where id=$1`, [exec.id]);
+    await pool.query(`update competencies set status='SENT', completed_at=now() where id=$1`, [exec.competency_id]);
+    await finishJob(pool, job, deps.workerId, "SUCCESS");
+    await log.info("SEND_FINISHED", "envio concluído", "SENT");
+  } catch (raw) {
+    if (raw instanceof LeaseLost) { await log.warn("LEASE_LOST", raw.message, "SENDING"); return; }
+    if (raw instanceof JobCancelled) {
+      await pool.query(`update executions set status='SUCCESS', stage='READY_TO_SEND', finished_at=now() where id=$1`, [exec.id]);
+      await finishJob(pool, job, deps.workerId, "CANCELLED");
+      await log.warn("SEND_CANCELLED", "envio cancelado", "READY_TO_SEND");
+      return;
+    }
+    const c = classifyError(raw);
+    const err = { code: c.code, stage: "EMAIL_ERROR", message: redact(c.message, [client.password]) };
+    const retry = shouldRetry({ attempt: job.attempts, maxAttempts: job.max_attempts, retryable: c.retryable });
+    await log.error("SEND_ERROR", `${c.code}: ${c.message}`, "EMAIL_ERROR", { attempt: job.attempts, willRetry: retry });
+    if (retry) {
+      const delay = computeBackoffMs(job.attempts, deps.backoff ?? DEFAULT_BACKOFF);
+      await pool.query(`update executions set status='RETRY', stage='EMAIL_ERROR', error_code=$2, error_stage='EMAIL_ERROR', error_message=$3 where id=$1`, [exec.id, c.code, err.message]);
+      await retryJob(pool, job, deps.workerId, delay, err);
+    } else {
+      await pool.query(`update executions set status='FAILED', stage='EMAIL_ERROR', error_code=$2, error_stage='EMAIL_ERROR', error_message=$3, finished_at=now() where id=$1`, [exec.id, c.code, err.message]);
+      await finishJob(pool, job, deps.workerId, "FAILED", err);
+      await alertFailure(deps, client, exec, c, "EMAIL_ERROR", job.attempts, "envio");
+    }
+  } finally {
+    clearInterval(hb);
+    await rm(workDir, { recursive: true, force: true }).catch(() => {});
   }
 }

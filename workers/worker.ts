@@ -13,6 +13,8 @@ export type WorkerOptions = {
   pollMs: number;
   /** Para testes/execução sob demanda: termina quando a fila esvaziar e nada estiver rodando. */
   exitWhenIdle?: boolean;
+  /** Tipos de job a consumir (padrão: todos). O passo barato do workflow usa só SEND_EMAIL (não precisa de navegador). */
+  types?: string[];
   signal?: AbortSignal;
 };
 
@@ -21,11 +23,12 @@ export async function runWorker(deps: PipelineDeps, opts: WorkerOptions): Promis
   let processed = 0;
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const lease = deps.leaseSeconds ?? 300;
+  const types = opts.types ?? ["COLLECT", "TEST_ACCESS", "SEND_EMAIL"];
 
   while (!opts.signal?.aborted) {
     let claimed = false;
     if (running.size < opts.concurrency) {
-      const job = await claimNextJob(deps.pool, deps.workerId, lease, ["COLLECT", "TEST_ACCESS"]);
+      const job = await claimNextJob(deps.pool, deps.workerId, lease, types);
       if (job) {
         claimed = true;
         const p: Promise<void> = processJob(deps, job)
@@ -37,7 +40,7 @@ export async function runWorker(deps: PipelineDeps, opts: WorkerOptions): Promis
     if (!claimed) {
       if (opts.exitWhenIdle && running.size === 0) {
         // ainda há job aguardando (ex.: backoff de retentativa)? então não encerra
-        const { rows } = await deps.pool.query("select exists(select 1 from jobs where status in ('PENDING','RETRY') and type in ('COLLECT','TEST_ACCESS')) as pending");
+        const { rows } = await deps.pool.query("select exists(select 1 from jobs where status in ('PENDING','RETRY') and type = any($1::text[])) as pending", [types]);
         if (!rows[0].pending) break;
       }
       await Promise.race([sleep(opts.pollMs), ...running]);

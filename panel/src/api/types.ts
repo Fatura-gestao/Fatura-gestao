@@ -2,7 +2,7 @@ export type Role = "admin" | "viewer";
 export type Session = { email: string; role: Role };
 
 export type DashboardData = {
-  clients_active: number; clients_without_rule: number; queued: number; running: number; sent_today: number; errors: number; notices: number;
+  clients_active: number; clients_without_rule: number; queued: number; running: number; sent_today: number; pending_send: number; errors: number; notices: number;
 };
 
 export type ExecutionRow = {
@@ -37,11 +37,18 @@ export type SettingsRow = {
   collection_day_start: number; collection_day_end: number | null; send_day_start: number; send_day_end: number; send_month_offset: number | null;
   process_time: string; timezone: string; process_weekends: boolean; process_holidays: boolean; non_business_policy: "skip" | "next_business_day";
   max_attempts: number; retention_days: number; error_retention_days: number; states_to_collect: ("APROVADO" | "CANCELADO")[];
-  allow_homologation: boolean; notify_when_empty: boolean; attach_report_pdf: boolean;
+  allow_homologation: boolean; notify_when_empty: boolean; attach_report_pdf: boolean; send_mode: "MANUAL" | "AUTO";
   email_subject_template: string; email_body_template: string; max_email_bytes: number;
 };
 export type CredentialsView = { username: string; last_test_at: string | null; last_test_status: "OK" | "FAILED" | null; last_test_message: string | null } | null;
 export type ClientDetail = { client: ClientRow; settings: SettingsRow; credentials: CredentialsView; executions: ExecutionRow[] };
+/** Competência coletada, guardada no painel, aguardando o comando de envio. */
+export type PendingSend = {
+  client_id: string; client_name: string; cnpj: string; year: number; month: number; competency_status: string;
+  accounting_email: string | null; extra_emails: string[]; recipient_source: "REMOTE_PREFERRED" | "MANUAL_ONLY"; remote_accountant_email: string | null;
+  zip_count: number; xml_count: number; pdf_count: number; total_bytes: number; collected_at: string | null;
+  send_queued: boolean; last_send_error: string | null;
+};
 export type UserRow = { id: string; email: string; role: Role; active: boolean };
 
 export type ExecutionFilters = { status?: string[]; clientId?: string; search?: string; year?: number; month?: number; limit?: number };
@@ -62,6 +69,12 @@ export interface PanelApi {
   runNow(clientId: string, year: number, month: number, force: boolean): Promise<{ id: string; code: string }>;
   listExecutions(f: ExecutionFilters): Promise<ExecutionRow[]>;
   getExecution(id: string): Promise<ExecutionDetail>;
+  /** Envios aguardando o comando do operador (arquivos já coletados e guardados). */
+  pendingSends(): Promise<PendingSend[]>;
+  /** Envia UMA competência; `recipient` (opcional) troca o destinatário só desta vez. */
+  requestSend(clientId: string, year: number, month: number, recipient?: string): Promise<void>;
+  /** Envia TODAS as competências aguardando. Retorna quantas foram colocadas na fila. */
+  requestSendAll(): Promise<number>;
   retry(executionId: string): Promise<{ id: string; code: string }>;
   cancel(executionId: string): Promise<"CANCELLED" | "REQUESTED" | "NOOP">;
   downloadUrl(artifact: ArtifactRow): Promise<string>;

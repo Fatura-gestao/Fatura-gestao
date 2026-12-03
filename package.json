@@ -18,6 +18,7 @@
     "smoke": "tsx --env-file-if-exists=.env scripts/smoke-real.ts",
     "email:test": "tsx --env-file-if-exists=.env scripts/test-email.ts",
     "ci:tick": "tsx --env-file-if-exists=.env scripts/ci-tick.ts",
+    "ci:send": "tsx --env-file-if-exists=.env scripts/ci-send.ts",
     "worker:once": "tsx --env-file-if-exists=.env workers/main.ts --once",
     "panel:dev": "vite",
     "build:panel": "vite build",
