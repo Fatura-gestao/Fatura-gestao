@@ -14,7 +14,16 @@ describe("migrations", () => {
   it("são idempotentes e protegidas contra edição", async () => {
     expect(await migrate(db.url, () => {})).toEqual([]);
     const { rows } = await pool.query("select count(*)::int n from schema_migrations");
-    expect(rows[0].n).toBe(9);
+    expect(rows[0].n).toBe(10);
+  });
+  it("mensagem padrão do e-mail (0010): assunto e corpo com mês por extenso", async () => {
+    const id = await insertClient(pool);
+    const { rows } = await pool.query("select email_subject_template s, email_body_template b from client_settings where client_id=$1", [id]);
+    expect(rows[0].s).toBe("Documentos XML – {{cliente}} – {{mes_ano}}");
+    expect(rows[0].b).toContain("Olá,");
+    expect(rows[0].b).toContain("referentes ao mês de {{mes_ano}}, conforme solicitado.");
+    expect(rows[0].b).toContain("WhatsApp 349944-0057");
+    expect(rows[0].b).toMatch(/Atenciosamente$/);
   });
   it("RLS ligado em todas as tabelas de negócio", async () => {
     const { rows } = await pool.query(

@@ -27,6 +27,8 @@ describe("modelo de e-mail (§18)", () => {
     expect(renderTemplate("XMLs - {{cliente}} - Competência {{competencia}} ({{quantidade}})", v)).toBe("XMLs - Cliente X - Competência 11/2026 (31)");
   });
   it("assunto não aceita quebra de linha (injeção de cabeçalho)", () => {
+    expect(renderTemplate("Documentos XML – {{cliente}} – {{mes_ano}}", { ...v, competencia: { year: 2026, month: 10 } })).toBe("Documentos XML – Cliente X – Outubro de 2026");
+    expect(renderTemplate("{{mes}}/{{ano}}", { ...v, competencia: { year: 2026, month: 3 } })).toBe("Março/2026");
     expect(renderTemplate("{{cliente}}", { ...v, cliente: "A\r\nBcc: x@y.z" }, { singleLine: true })).toBe("A Bcc: x@y.z");
     expect(renderTemplate("{{cliente}}", { ...v, cliente: "A\r\nBcc: x@y.z" }, { singleLine: true })).not.toMatch(/[\r\n]/);
   });

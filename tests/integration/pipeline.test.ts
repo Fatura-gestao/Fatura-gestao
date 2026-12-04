@@ -41,9 +41,10 @@ describe("MVP §82: cadastrar → executar → login → baixar → guardar → 
     // e-mail real recebido pelo servidor SMTP
     expect(env.smtp.messages).toHaveLength(1);
     const m = env.smtp.messages[0]!;
-    expect(m.subject).toBe("XMLs - Cliente X - Competência 11/2026");
+    expect(m.subject).toBe("Documentos XML – Cliente X – Novembro de 2026");
     expect(m.to).toMatchObject({ text: "contab-x@exemplo.test" });
-    expect(m.text).toContain("Arquivos: 5");
+    expect(m.text).toContain("referentes ao mês de Novembro de 2026, conforme solicitado.");
+    expect(m.text).toContain("Atenciosamente");
     expect(m.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
     // o ZIP que CHEGA no e-mail tem os 5 XMLs; o PDF é PDF
     expect(xmlsIn(m.attachments.find((a) => a.filename === ZIP)!)).toHaveLength(5);

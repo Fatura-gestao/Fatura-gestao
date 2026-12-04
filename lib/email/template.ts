@@ -8,11 +8,15 @@ export type TemplateVars = {
   parte?: string; // "1/3"
 };
 
+const MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
 /** {{variavel}} → valor. Assunto: quebras de linha removidas (evita injeção de cabeçalho). Variável desconhecida é mantida. */
 export function renderTemplate(tpl: string, v: TemplateVars, opts: { singleLine?: boolean } = {}): string {
   const map: Record<string, string> = {
     cliente: v.cliente, cnpj: v.cnpj ?? "", competencia: formatCompetency(v.competencia),
     quantidade: String(v.quantidade), parte: v.parte ?? "",
+    mes: MESES[v.competencia.month - 1] ?? String(v.competencia.month), ano: String(v.competencia.year),
+    mes_ano: `${MESES[v.competencia.month - 1] ?? v.competencia.month} de ${v.competencia.year}`, // "Outubro de 2026"
   };
   const out = tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in map ? map[k]! : m));
   return opts.singleLine ? out.replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim() : out;
