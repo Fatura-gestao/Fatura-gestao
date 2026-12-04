@@ -103,7 +103,7 @@ export async function searchXmls(
   }
 
   const before = await captureForm(page);
-  await sel.xml.search(page).click();
+  await submitSearch(page, await resolveDateField(page, "start"));
   if (!cancelledOk) cancelledOk = await bannerSeen(8_000);
   if (!cancelledOk) {
     const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
@@ -156,4 +156,26 @@ async function captureForm(page: Page): Promise<string> {
     })
     .catch(() => "(sem form)");
   return `${vals}; HTML: ${html}`;
+}
+
+/**
+ * Dispara a busca. O formulário do site é um GET (/enviarXml/filtro?data_inicial=…&data_final=…&estado=…): quando for assim,
+ * monta o endereço com TODOS os campos do formulário (inclusive os escondidos) e abre direto — não depende do clique no botão.
+ * Se o formulário não for GET (ou não existir), clica em "Buscar Arquivos".
+ */
+async function submitSearch(page: Page, anyField: Locator): Promise<void> {
+  const url = await anyField
+    .evaluate((el) => {
+      const form = el.closest("form");
+      if (!form || (form.method || "get").toLowerCase() !== "get") return null;
+      const target = new URL(form.action || location.href, location.href);
+      target.search = new URLSearchParams(new FormData(form) as unknown as Record<string, string>).toString();
+      return target.toString();
+    })
+    .catch(() => null);
+  if (url) {
+    await page.goto(url, { waitUntil: "load" });
+    return;
+  }
+  await sel.xml.search(page).click();
 }
