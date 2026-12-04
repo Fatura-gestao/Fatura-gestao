@@ -65,14 +65,14 @@ describe("MVP §82: cadastrar → executar → login → baixar → guardar → 
     expect(existsSync(`${env.base}/work/${e.code}`)).toBe(false); // temporários limpos
   });
 
-  it("estado CANCELADO também é coletado: 4 anexos (Autorizado/Cancelado × ZIP/PDF) num e-mail", async () => {
+  it("estado CANCELADO também é coletado: 3 anexos (Autorizado ZIP+PDF, Cancelado só ZIP — nunca PDF de cancelados) num e-mail", async () => {
     env = await setupPipeline({ mock: { files: { APROVADO: keys(1, 2), CANCELADO: keys(100, 3) } } });
     await env.enqueue();
     await env.run();
     expect((await env.one("select sent_files from executions")).sent_files).toBe(5);
     expect(env.smtp.messages).toHaveLength(1);
     expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([
-      "Cliente X - 11-2026 - Autorizado.pdf", "Cliente X - 11-2026 - Autorizado.zip", "Cliente X - 11-2026 - Cancelado.pdf", "Cliente X - 11-2026 - Cancelado.zip"]);
+      "Cliente X - 11-2026 - Autorizado.pdf", "Cliente X - 11-2026 - Autorizado.zip", "Cliente X - 11-2026 - Cancelado.zip"]);
     expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename === "Cliente X - 11-2026 - Cancelado.zip")!)).toHaveLength(3);
     expect(await env.all("select document_state, count(*)::int n from xml_files group by 1 order by 1")).toEqual([{ document_state: "APROVADO", n: 2 }, { document_state: "CANCELADO", n: 3 }]);
   });
@@ -185,7 +185,7 @@ describe("retentativa (§21, §52, §70)", () => {
     expect((await env.all("select status from job_attempts order by attempt")).map((r) => r.status)).toEqual(["FAILED", "FAILED", "SUCCESS"]);
     expect(env.smtp.messages).toHaveLength(1);
     expect(await env.one("select status, attempts from email_deliveries")).toEqual({ status: "SENT", attempts: 3 });
-    expect(env.site.clicks.download).toBe(1); // baixou UMA vez só
+    expect(Object.values(env.site.clicks.typed)).toEqual([1]); // baixou UMA vez só (por tipo)
     expect(env.site.clicks.report).toBe(1);
     expect(env.site.searches).toHaveLength(2);
     expect((await env.all("select event from logs where event='RETRY_SCHEDULED'"))).toHaveLength(2);
@@ -210,7 +210,7 @@ describe("retentativa (§21, §52, §70)", () => {
     expect(await env.one("select status, stage, sent_files, parent_execution_id from executions where id=$1", [second.id]))
       .toEqual({ status: "SUCCESS", stage: "SENT", sent_files: 5, parent_execution_id: first.id });
     expect((await env.one("select status from executions where id=$1", [first.id])).status).toBe("FAILED"); // histórico preservado
-    expect(env.site.clicks.download).toBe(1);
+    expect(Object.values(env.site.clicks.typed)).toEqual([1]);
     expect(env.smtp.messages).toHaveLength(1);
     expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
   });

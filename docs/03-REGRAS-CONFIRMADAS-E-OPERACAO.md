@@ -81,3 +81,20 @@ Alternativa ao `npm run scheduler`: chamar `GET /api/cron/tick` com `Authorizati
 3. ✅ **Painel de XMLs + login** — implementado (`06-PAINEL-DESENHO.md`). Falta o primeiro login contra um Supabase real e o deploy (Cloudflare Pages / Netlify).
 4. ✅ **E-mail da contabilidade:** implementado — lido de *Dados do contador* (`/escritorio`), com fallback no cadastro e aviso de divergência. Também registra se **"Envio Xml automático"** está ligado (risco de duplicidade com o envio do próprio sistema do cliente).
 5. **Deploy gratuito** — workflows prontos (`04-DEPLOY-GRATUITO.md`); falta criar Supabase/GitHub e validar: se o GitHub agenda em repositório privado gratuito, se o site aceita IP de datacenter, e o volume real de minutos.
+
+
+## Download por tipo de documento (dez/2026)
+
+Na tela "Enviar XML" o robô NÃO usa mais "Baixar todos os arquivos". Ele rola a página até o fim e clica, uma vez cada, nos botões que existirem:
+"Baixar Arquivos de XML NFCe", "… NFe" e "… Compra fiscal". Tipo ausente é só pulado; os demais continuam.
+
+| Estado | XML NFC-e | XML NF-e | XML Compra fiscal | PDF (relatório) |
+|---|---|---|---|---|
+| APROVADO | se existir | se existir | se existir | sim, se o botão "Gerar PDF" existir |
+| CANCELADO | se existir | se existir | nunca | nunca |
+
+- CANCELADO sem NFC-e nem NF-e (ex.: só Compra fiscal): nenhum download, nenhum PDF.
+- Os XMLs baixados são reunidos em UM ZIP limpo por estado (nome final: `<Empresa> - <MM-AAAA> - Autorizado|Cancelado.zip`).
+- A conferência (total do site × arquivos) considera só os tipos baixados.
+- Tela antiga (sem botões por tipo): APROVADO ainda usa "Baixar todos os arquivos"; CANCELADO falha com erro claro (não há como excluir Compra fiscal).
+- O ZIP do site traz ZIPs dentro dele (`xmlnfce-<CNPJ>.zip`, `xmlCompraFiscal-<CNPJ>.zip`) e o `zip-<CNPJ>.zip` anterior preso; o robô abre os internos e ignora o `zip-…`.

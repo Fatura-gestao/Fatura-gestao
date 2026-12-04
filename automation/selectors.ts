@@ -83,6 +83,14 @@ export const sel = {
     generatePdf: (p: Page) => btn(p, "Gerar PDF"),
     cancelledBanner: (p: Page) => p.getByText(/Filtrando os documentos cancelados/i).first(), // print 6
     downloadAll: (p: Page) => btn(p, "Baixar todos os arquivos"),
+    /**
+     * Botões por tipo de documento ("Baixar Arquivos de XML NFCe | NFe | Compra fiscal"). Cada um só existe quando há arquivos
+     * daquele tipo; "Baixar" no começo do texto evita confundir com "Enviar Arquivos de XML …" (que NUNCA é clicado).
+     */
+    downloadType: (p: Page, kind: "NFCE" | "NFE" | "COMPRA_FISCAL"): Locator => {
+      const re = kind === "NFCE" ? /Baixar\s+Arquivos\s+de\s+XML\s+NFC-?e\b/i : kind === "NFE" ? /Baixar\s+Arquivos\s+de\s+XML\s+NF-?e\b/i : /Baixar\s+Arquivos\s+de\s+XML\s+Compra\s*fiscal/i;
+      return p.getByRole("button", { name: re }).or(p.getByRole("link", { name: re })).or(p.getByText(re)).first();
+    },
     /** Células das linhas (as colunas variam por tipo: ORIGEM/ID, NFCE, CLIENTE, VALOR, CHAVE, DATA…). */
     cells: (p: Page) => p.locator("td"),
   },

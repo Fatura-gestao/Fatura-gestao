@@ -57,8 +57,10 @@ describe("fluxo completo contra a réplica local (baseada no vídeo)", () => {
     const { result } = await run({ files: { APROVADO: keys(1, 3), CANCELADO: keys(50, 2) } });
     await result;
     expect(site!.clicks.sendAll).toBe(0);
-    expect(site!.clicks.download).toBe(2);
-    expect(site!.clicks.report).toBe(2);
+    expect(site!.clicks.download).toBe(0); // não usa mais "Baixar todos": baixa por tipo
+    expect(site!.clicks.typed).toEqual({ "APROVADO:NFe": 1, "CANCELADO:NFe": 1 });
+    expect(site!.clicks.report).toBe(1); // PDF só no APROVADO
+    expect(site!.reports).toEqual(["APROVADO"]);
   });
 
   it("senha nunca aparece nos eventos/logs", async () => {
@@ -217,5 +219,92 @@ describe("erros (§69) — código, retentabilidade e screenshot", () => {
   it("'Gerar PDF' não abre o relatório ⇒ erro claro (sem PDF falso)", async () => {
     const { result } = await run({ report: "none" }, { timeouts: { loginMs: 8000, pageMs: 3_000, downloadMs: 8000 } });
     await expect(result).rejects.toMatchObject({ code: "DOWNLOAD_FAILED", message: expect.stringMatching(/Relatório/) });
+  });
+
+  describe("download por tipo (NFC-e / NF-e / Compra fiscal) e regras por estado", () => {
+    const S = (o: MockOptions["sections"], over: Partial<CollectInput> = {}, more: MockOptions = {}) => run({ sections: o, ...more }, over);
+    const state = (r: Awaited<ReturnType<typeof collectXmls>>, st: string) => r.results.find((x) => x.state === st)!;
+
+    it("APROVADO com NFC-e + NF-e + Compra fiscal (esta lá embaixo na página): baixa os 3 XMLs 1× cada, 1 ZIP limpo e 1 PDF", async () => {
+      const { result } = await S({ APROVADO: { NFCe: keys(1, 4), NFe: keys(100, 2), "Compra fiscal": keys(200, 3) } });
+      const r = await result;
+      const ap = state(r, "APROVADO");
+      expect(ap.files).toHaveLength(9);
+      expect(ap.found).toBe(9);
+      expect(site!.clicks.typed).toEqual({ "APROVADO:NFCe": 1, "APROVADO:NFe": 1, "APROVADO:Compra fiscal": 1 });
+      expect(ap.report).not.toBeNull();
+      expect(site!.reports).toEqual(["APROVADO"]);
+      expect(ap.archive!.filename).toBe("zip-12345678000195.zip");
+      expect(site!.clicks.download).toBe(0);
+      expect(site!.clicks.sendAll).toBe(0);
+    });
+
+    it("APROVADO só com NFC-e: baixa só ela, sem tentar clicar nos que não existem, e ainda gera o PDF", async () => {
+      const { result } = await S({ APROVADO: { NFCe: keys(1, 3) } });
+      const r = await result;
+      expect(state(r, "APROVADO").files).toHaveLength(3);
+      expect(site!.clicks.typed).toEqual({ "APROVADO:NFCe": 1 });
+      expect(state(r, "APROVADO").report).not.toBeNull();
+    });
+
+    it("APROVADO só com Compra fiscal: baixa e gera PDF (PDF independe de quais XMLs existam)", async () => {
+      const { result } = await S({ APROVADO: { "Compra fiscal": keys(1, 2) } });
+      const r = await result;
+      expect(state(r, "APROVADO").files).toHaveLength(2);
+      expect(site!.clicks.typed).toEqual({ "APROVADO:Compra fiscal": 1 });
+      expect(state(r, "APROVADO").report).not.toBeNull();
+    });
+
+    it("CANCELADO com NFC-e + NF-e + Compra fiscal: baixa só NFC-e e NF-e, NÃO baixa Compra fiscal e NUNCA gera PDF", async () => {
+      const { result } = await S({ APROVADO: { NFe: keys(1, 2) }, CANCELADO: { NFCe: keys(50, 2), NFe: keys(60, 3), "Compra fiscal": keys(70, 4) } });
+      const r = await result;
+      const ca = state(r, "CANCELADO");
+      expect(ca.files).toHaveLength(5);
+      expect(ca.found).toBe(5); // Compra fiscal não conta
+      expect(ca.sections.map((x) => x.label)).toEqual(["NFCe", "NFe"]);
+      expect(ca.report).toBeNull();
+      expect(site!.clicks.typed).toEqual({ "APROVADO:NFe": 1, "CANCELADO:NFCe": 1, "CANCELADO:NFe": 1 });
+      expect(site!.reports).toEqual(["APROVADO"]);
+    });
+
+    it("CANCELADO só com Compra fiscal: não baixa nada e não gera PDF (APROVADO continua normal)", async () => {
+      const { result, events } = await S({ APROVADO: { NFe: keys(1, 2) }, CANCELADO: { "Compra fiscal": keys(70, 4) } });
+      const r = await result;
+      const ca = state(r, "CANCELADO");
+      expect(ca.found).toBe(0);
+      expect(ca.archive).toBeNull();
+      expect(ca.report).toBeNull();
+      expect(site!.clicks.typed).toEqual({ "APROVADO:NFe": 1 });
+      expect(site!.reports).toEqual(["APROVADO"]);
+      expect(events.find((e) => e.step === "DOWNLOAD_CANCELADO")?.status).toBe("SKIPPED");
+    });
+
+    it("CANCELADO só com NF-e: baixa NF-e, sem PDF", async () => {
+      const { result } = await S({ APROVADO: { NFCe: keys(1, 2) }, CANCELADO: { NFe: keys(60, 2) } });
+      const r = await result;
+      expect(state(r, "CANCELADO").files).toHaveLength(2);
+      expect(state(r, "CANCELADO").report).toBeNull();
+      expect(site!.clicks.typed).toEqual({ "APROVADO:NFCe": 1, "CANCELADO:NFe": 1 });
+    });
+
+    it("tela antiga (sem botões por tipo): APROVADO ainda funciona com 'Baixar todos os arquivos'", async () => {
+      const { result } = await run({ legacyOnly: true, files: { APROVADO: keys(1, 3), CANCELADO: [] } });
+      const r = await result;
+      expect(state(r, "APROVADO").files).toHaveLength(3);
+      expect(site!.clicks.download).toBe(1);
+      expect(state(r, "APROVADO").report).not.toBeNull();
+    });
+
+    it("tela antiga + CANCELADO com arquivos: não usa 'Baixar todos' (poderia trazer Compra fiscal) e acusa erro claro", async () => {
+      const { result } = await run({ legacyOnly: true, files: { APROVADO: keys(1, 2), CANCELADO: keys(50, 2) } });
+      await expect(result).rejects.toThrow(/Cancelados: nenhum botão/);
+      expect(site!.clicks.download).toBe(1); // só o do APROVADO
+      expect(site!.reports).toEqual(["APROVADO"]);
+    });
+
+    it("download por tipo incompleto continua sendo detectado (RESULT_MISMATCH)", async () => {
+      const { result } = await S({ APROVADO: { NFCe: keys(1, 5), NFe: keys(100, 2) } }, {}, { zipOmit: 1 });
+      await expect(result).rejects.toMatchObject({ code: "RESULT_MISMATCH" });
+    });
   });
 });

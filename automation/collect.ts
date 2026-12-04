@@ -5,7 +5,7 @@ import { AutomationError, ERROR_CODES, type ErrorCode } from "@/lib/domain/error
 import { redact } from "@/lib/logger/redact";
 import { sanitizeFilename } from "@/lib/storage/paths";
 import { withIsolatedPage } from "./browser/context";
-import { downloadAll } from "./download/download";
+import { allowedKinds, downloadAll, downloadByType, kindOfSection, type XmlKind } from "./download/download";
 import { generateReportPdf } from "./download/report";
 import { login } from "./login/login";
 import { readAccountantInfo } from "./navigation/accountant-page";
@@ -13,6 +13,7 @@ import { openXmlPage } from "./navigation/xml-page";
 import { parseRecipientsText } from "./recipients";
 import { cnpjFromZipName, reconcile, type TotalSection } from "./parsers";
 import { DEFAULT_TIMEOUTS, type CollectedFile, type DocState, type FileInfo, type RemoteEnvironment, type StepEvent, type Timeouts } from "./types";
+import { sel } from "./selectors";
 import { searchXmls } from "./xml/search";
 
 export type CollectInput = {
@@ -124,22 +125,54 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
         results.push({ state, found: 0, sections: [], truncated: null, files: [], archive: null, report: null, extraFiles: 0 });
         continue;
       }
+      // Seções ("Total de arquivos de …") que este estado PODE baixar: CANCELADO = só NFC-e/NF-e (Compra fiscal nunca);
+      // APROVADO = tudo. Seção de rótulo desconhecido só vale para APROVADO (tela antiga: "Baixar todos os arquivos").
+      const permitted = allowedKinds(state);
+      const usable = outcome.sections.filter((sec) => { const k = kindOfSection(sec.label); return k ? permitted.includes(k) : state === "APROVADO"; });
+      const usableTotal = usable.reduce((n, sec) => n + sec.total, 0);
+      if (state === "CANCELADO" && usableTotal === 0) {
+        await emit({ step: `DOWNLOAD_${state}`, status: "SKIPPED", message: "Cancelados sem XML de NFC-e/NF-e: nada a baixar (Compra fiscal e PDF não se aplicam)" });
+        results.push({ state, found: 0, sections: [], truncated: null, files: [], archive: null, report: null, extraFiles: 0 });
+        continue;
+      }
       const dl = await step(`DOWNLOAD_${state}`, "DOWNLOAD_TIMEOUT", async () => {
-        const got = await downloadAll(page, { state, destDir: workDir, timeoutMs: t.downloadMs });
+        let got: Awaited<ReturnType<typeof downloadAll>>;
+        let expected = usableTotal;
+        let keys = outcome.keys;
+        const typed = await downloadByType(page, { state, destDir: workDir, timeoutMs: t.downloadMs });
+        if (typed) {
+          got = typed;
+          const done = new Set<XmlKind>(typed.downloaded);
+          const sectionsDone = outcome.sections.filter((sec) => { const k = kindOfSection(sec.label); return k && done.has(k); });
+          const skipped = outcome.sections.filter((sec) => !sectionsDone.includes(sec));
+          expected = sectionsDone.reduce((n, sec) => n + sec.total, 0) || usableTotal;
+          for (const sec of usable.filter((x) => !sectionsDone.includes(x))) notices.push(`Seção "${sec.label}" (${sec.total}) apareceu sem botão de download; não foi baixada`);
+          if (skipped.length > 0) keys = []; // a tela lista chaves de tipos que não baixamos: não dá para conferir chave a chave
+        } else if (state === "CANCELADO") {
+          throw new AutomationError("DOWNLOAD_FAILED", 'Cancelados: nenhum botão "Baixar Arquivos de XML NFCe/NFe" disponível');
+        } else {
+          got = await downloadAll(page, { state, destDir: workDir, timeoutMs: t.downloadMs }); // tela antiga: só "Baixar todos os arquivos"
+        }
         // conferência de empresa: o nome padrão do ZIP traz o CNPJ
         const cnpj = cnpjFromZipName(got.archive.filename);
         if (cnpj && input.expectedCnpj && cnpj !== input.expectedCnpj.replace(/\D/g, "")) {
           throw new AutomationError("COMPANY_MISMATCH", `O ZIP baixado é do CNPJ ${cnpj}, diferente do cadastrado (${input.expectedCnpj})`);
         }
-        const rec = reconcile({ expected: outcome.total, keys: outcome.keys, filenames: got.files.map((f) => f.filename) });
+        const rec = reconcile({ expected, keys, filenames: got.files.map((f) => f.filename) });
         if (!rec.ok) throw new AutomationError("RESULT_MISMATCH", rec.reason ?? "Quantidade divergente");
-        return { ...got, cnpj, extra: rec.extra };
+        return { ...got, cnpj, extra: rec.extra, expected };
       });
       archiveCnpj = dl.cnpj ?? archiveCnpj;
-      const report = input.includeReport === false ? null : await step(`REPORT_${state}`, "DOWNLOAD_TIMEOUT", () =>
-        generateReportPdf(page, { destPath: join(workDir, state, "relatorio.pdf"), timeoutMs: t.pageMs }),
-      );
-      results.push({ state, found: outcome.total, sections: outcome.sections, truncated: outcome.truncated, files: dl.files, archive: dl.archive, report, extraFiles: dl.extra });
+      // PDF: só em APROVADO (contém NF-e, NFC-e e Compra fiscal) e só se o botão existir. NUNCA em CANCELADO.
+      let report: FileInfo | null = null;
+      if (state === "APROVADO" && input.includeReport !== false) {
+        if (await sel.xml.generatePdf(page).isVisible().catch(() => false)) {
+          report = await step(`REPORT_${state}`, "DOWNLOAD_TIMEOUT", () => generateReportPdf(page, { destPath: join(workDir, state, "relatorio.pdf"), timeoutMs: t.pageMs }));
+        } else {
+          notices.push('Botão "Gerar PDF" não disponível: relatório não gerado');
+        }
+      }
+      results.push({ state, found: state === "CANCELADO" ? usableTotal : outcome.total, sections: state === "CANCELADO" ? usable : outcome.sections, truncated: outcome.truncated, files: dl.files, archive: dl.archive, report, extraFiles: dl.extra });
     }
 
     return {

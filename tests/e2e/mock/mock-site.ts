@@ -17,7 +17,10 @@ export type MockOptions = {
   cnpj?: string; // vai no nome do ZIP: zip-<cnpj>.zip
   dateInput?: "text" | "date" | "broken" | "datepicker"; // broken: trunca o valor (reproduz "31/10/202"); datepicker: <input name=data_inicial readonly> dentro de um grupo, rótulo SEM associação (como widgets de calendário)
   files?: { APROVADO?: string[]; CANCELADO?: string[] }; // chaves de acesso por estado
-  section?: "NFe" | "NFCe" | "Compra fiscal"; // rótulo "Total de arquivos de …"
+  section?: "NFe" | "NFCe" | "Compra fiscal"; // rótulo "Total de arquivos de …" (quando `sections` não é usado)
+  /** Várias seções por estado ("Total de arquivos de NFCe/NFe/Compra fiscal"), cada uma com seu botão "Baixar Arquivos de XML …". */
+  sections?: { APROVADO?: Partial<Record<"NFCe" | "NFe" | "Compra fiscal", string[]>>; CANCELADO?: Partial<Record<"NFCe" | "NFe" | "Compra fiscal", string[]>> };
+  legacyOnly?: boolean; // tela antiga: sem os botões por tipo (só "Baixar todos os arquivos")
   truncateRowsAt?: number; // mostra só N linhas e o banner "Exibindo os primeiros N registros de um total de T"
   modal?: boolean; // pop-up "Atenção — Realize o pagamento do plano, faltam 2 dia(s) para expirar"
   download?: "zip" | "empty" | "html" | "none";
@@ -32,7 +35,8 @@ export type MockOptions = {
 export type MockSite = {
   url: string;
   searches: { from: string; to: string; state: string }[];
-  clicks: { sendAll: number; report: number; download: number; modalLater: number };
+  clicks: { sendAll: number; report: number; download: number; modalLater: number; typed: Record<string, number> };
+  reports: string[]; // estados para os quais o relatório foi aberto
   close: () => Promise<void>;
 };
 
@@ -46,7 +50,9 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
     user: "cliente", pass: "S3nha!Secreta", environment: "Produção", company: "EMPRESA EXEMPLO LTDA", cnpj: "12345678000195",
     dateInput: "text", section: "NFe", download: "zip", report: "ok", accountantEmail: "contab-mock@exemplo.test" as string | null, files: { APROVADO: keys(1, 5), CANCELADO: [] }, ...o,
   } as Required<Pick<MockOptions, "user" | "pass" | "environment" | "company" | "cnpj" | "dateInput" | "section" | "download" | "report" | "files" | "accountantEmail">> & MockOptions;
-  const state = { searches: [] as MockSite["searches"], clicks: { sendAll: 0, report: 0, download: 0, modalLater: 0 } };
+  const state = { searches: [] as MockSite["searches"], clicks: { sendAll: 0, report: 0, download: 0, modalLater: 0, typed: {} as Record<string, number> }, reports: [] as string[] };
+  const sectionsOf = (st: "APROVADO" | "CANCELADO"): Record<string, string[]> => opt.sections?.[st] ?? (opt.files[st]?.length ? { [opt.section]: opt.files[st]! } : {});
+  const xmlOf = (k: string) => strToU8(`<?xml version="1.0"?><NFe><chave>${k}</chave>${opt.padding ? "<!--" + pad(k, opt.padding) + "-->" : ""}</NFe>`);
   const COOKIE = "sess=ok123";
   const authed = (req: IncomingMessage) => (req.headers.cookie ?? "").includes(COOKIE);
   const html = (res: ServerResponse, body: string, status = 200) => { res.writeHead(status, { "content-type": "text/html; charset=utf-8" }); res.end(body); };
@@ -90,12 +96,18 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
     const r=await (await fetch('/api/search?'+q)).json();
     if(!r.keys.length){res.innerHTML='<p style="color:red">Nenhum arquivo encontrado</p>';return}
     const shown=r.keys.slice(0,${opt.truncateRowsAt ?? 100000});
+    const section=(label,ks)=>(label==='Compra fiscal'?'<div style="height:2500px"></div>':'')
+     +'<h3>Total de arquivos de '+label+': <span style="color:blue">'+ks.length+'</span></h3>'
+     +${opt.legacyOnly ? "''" : "'<button class=dlt data-t=\"'+label+'\">Baixar Arquivos de XML '+label+'</button>'"}+'<button>Enviar Arquivos de XML '+label+'</button>';
     res.innerHTML='<button id=env>Enviar todos os arquivos</button><button id=baixar>Baixar todos os arquivos</button><button id=pdf1>Gerar PDF</button>'
      +(shown.length<r.keys.length?'<div>NFCe: Exibindo os primeiros '+shown.length+' registros de um total de '+r.keys.length+'. Todos os arquivos XML válidos desses registros foram processados no ZIP para download.</div>':'')
-     +'<h3>Total de arquivos de ${opt.section}: <span style="color:blue">'+r.keys.length+'</span></h3>'
-     +'<button>Baixar Arquivos de XML ${opt.section}</button><button>Enviar Arquivos de XML ${opt.section}</button>'
+     +Object.entries(r.sections).map(([l,ks])=>section(l,ks)).join('')
      +'<table><tr><th>ORIGEM/ID</th><th>CLIENTE</th><th>VALOR</th><th>CHAVE</th><th>DATA</th></tr>'
      +shown.map((k,i)=>'<tr><td>PDV #'+(100+i)+'</td><td>--</td><td>R$ 1,00</td><td>'+k.slice(0,20)+'<br>'+k.slice(20,39)+'<br>'+k.slice(39)+'</td><td>01/10/2026</td></tr>').join('')+'</table>';
+    for(const b of document.querySelectorAll('.dlt')) b.onclick=()=>{
+      if(${opt.download === "none"}) return;
+      const a=document.createElement('a');a.href='/enviarXml/downloadType?'+q+'&type='+encodeURIComponent(b.dataset.t);a.download='';document.body.appendChild(a);a.click();a.remove();
+    };
     env.onclick=()=>fetch('/api/send-all',{method:'POST'});
     pdf1.onclick=()=>{ if(${opt.report !== "none"}) window.open('/enviarXml/relatorio-html?'+q,'_blank') };
     baixar.onclick=()=>{
@@ -131,26 +143,42 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
       const st = u.searchParams.get("state") as "APROVADO" | "CANCELADO";
       state.searches.push({ from: u.searchParams.get("from")!, to: u.searchParams.get("to")!, state: st });
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ keys: opt.files[st] ?? [] }));
+      const secs = sectionsOf(st);
+      return res.end(JSON.stringify({ keys: Object.values(secs).flat(), sections: secs }));
     }
     if (u.pathname === "/enviarXml/relatorio-html") {
       state.clicks.report++;
       const st = u.searchParams.get("state") as "APROVADO" | "CANCELADO";
-      const rows = (opt.files[st] ?? []).map((k, i) => `<tr><td>PDV #${i}</td><td>${k}</td><td>R$ 1,00</td></tr>`).join("");
+      state.reports.push(st);
+      const rows = Object.values(sectionsOf(st)).flat().map((k, i) => `<tr><td>PDV #${i}</td><td>${k}</td><td>R$ 1,00</td></tr>`).join("");
       return html(res, `<!doctype html><meta charset=utf-8><title>Relatório</title><button onclick="print()">Imprimir / Salvar como PDF</button><h1>Relatório de XMLs</h1><h2>Arquivos de ${opt.section}</h2><table>${rows}</table>`);
     }
     if (u.pathname === "/api/send-all") { state.clicks.sendAll++; res.writeHead(200); return res.end(); }
     if (u.pathname === "/enviarXml/downloadAll") {
       state.clicks.download++;
       const st = u.searchParams.get("state") as "APROVADO" | "CANCELADO";
-      const all = opt.files[st] ?? [];
+      const all = Object.values(sectionsOf(st)).flat();
       const ks = all.slice(0, Math.max(0, all.length - (opt.zipOmit ?? 0)));
-      const xml = (k: string) => strToU8(`<?xml version="1.0"?><NFe><chave>${k}</chave>${opt.padding ? "<!--" + pad(k, opt.padding) + "-->" : ""}</NFe>`);
+      const xml = xmlOf;
       let data: Uint8Array;
       if (opt.download === "empty") data = new Uint8Array(0);
       else if (opt.download === "html") data = strToU8("<html>erro interno</html>");
       else data = zipSync(Object.fromEntries(ks.map((k) => [`${k}-nfe.xml`, xml(k)])), { level: 6 });
       res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="zip-${opt.cnpj}.zip"` });
+      return res.end(Buffer.from(data));
+    }
+    if (u.pathname === "/enviarXml/downloadType") {
+      const st = u.searchParams.get("state") as "APROVADO" | "CANCELADO";
+      const label = u.searchParams.get("type") ?? "";
+      state.clicks.typed[`${st}:${label}`] = (state.clicks.typed[`${st}:${label}`] ?? 0) + 1;
+      const all = sectionsOf(st)[label] ?? [];
+      const ks = all.slice(0, Math.max(0, all.length - (opt.zipOmit ?? 0)));
+      const base = label === "NFCe" ? "xmlnfce" : label === "NFe" ? "xmlnfe" : "xmlCompraFiscal";
+      let data: Uint8Array;
+      if (opt.download === "empty") data = new Uint8Array(0);
+      else if (opt.download === "html") data = strToU8("<html>erro interno</html>");
+      else data = zipSync(Object.fromEntries(ks.map((k) => [`${k}-nfe.xml`, xmlOf(k)])), { level: 6 });
+      res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${base}-${opt.cnpj}.zip"` });
       return res.end(Buffer.from(data));
     }
     res.writeHead(404); res.end();
