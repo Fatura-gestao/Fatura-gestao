@@ -83,11 +83,18 @@ export async function searchXmls(
   await select.selectOption({ label: input.state });
   const chosen = await select.evaluate((el: HTMLSelectElement) => el.selectedOptions[0]?.textContent?.trim() ?? "");
   if (chosen.toUpperCase() !== input.state) throw new AutomationError("DOWNLOAD_FAILED", `Estado selecionado "${chosen}" ≠ "${input.state}"`);
-  if (input.state === "CANCELADO") {
-    await sel.xml.cancelledBanner(page).waitFor({ state: "visible", timeout: 5_000 }).catch(() => {
-      throw new AutomationError("DOWNLOAD_FAILED", 'Filtro "CANCELADO" não foi aplicado (banner ">>Filtrando os documentos cancelados" ausente)');
-    });
-  }
+  // O banner ">>Filtrando os documentos cancelados" pode aparecer já ao escolher o estado ou só depois da busca.
+  const bannerSeen = async (ms: number) => {
+    const end = Date.now() + ms;
+    do {
+      if (await sel.xml.cancelledBanner(page).isVisible().catch(() => false)) return true;
+      const text = await page.locator("body").innerText().catch(() => "");
+      if (/filtrando\s+os\s+documentos\s+cancelad/i.test(text)) return true;
+      await page.waitForTimeout(250);
+    } while (Date.now() < end);
+    return false;
+  };
+  let cancelledOk = input.state !== "CANCELADO" || (await bannerSeen(3_000));
 
   // Confere de novo as datas imediatamente antes de buscar (a seleção de estado pode recarregar o formulário).
   for (const [which, iso, label] of [["start", input.startIso, "Data Inicial"], ["end", input.endIso, "Data Final"]] as const) {
@@ -96,6 +103,11 @@ export async function searchXmls(
   }
 
   await sel.xml.search(page).click();
+  if (!cancelledOk) cancelledOk = await bannerSeen(8_000);
+  if (!cancelledOk) {
+    const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
+    throw new AutomationError("DOWNLOAD_FAILED", `Filtro "CANCELADO" não foi aplicado (banner ">>Filtrando os documentos cancelados" ausente). Página mostrava: "${text}"`);
+  }
 
   const deadline = Date.now() + input.timeoutMs;
   while (Date.now() < deadline) {
