@@ -124,7 +124,8 @@ export async function processJob(deps: PipelineDeps, job: JobRow): Promise<void>
         `select count(*) n from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and kind='ZIP' and status='READY' and deleted_at is null and storage_path is not null`,
         [client.id, exec.competency_year, exec.competency_month])).rows[0].n);
       const compStatus = ready > 0 ? "COLLECTED" : foundTotal === 0 ? (client.settings.notifyWhenEmpty ? "COLLECTED" : "EMPTY") : "SENT";
-      await pool.query(`update executions set status='SUCCESS', stage='READY_TO_SEND', finished_at=now() where id=$1`, [exec.id]);
+      // compStatus "SENT" = tudo o que foi coletado já havia sido enviado antes (duplicado): não há o que aguardar.
+      await pool.query(`update executions set status='SUCCESS', stage=$2, finished_at=now() where id=$1`, [exec.id, compStatus === "SENT" ? "SENT" : "READY_TO_SEND"]);
       await pool.query(`update competencies set status=$2, completed_at=now() where id=$1`, [exec.competency_id, compStatus]);
       await finishJob(pool, job, deps.workerId, "SUCCESS");
       await log.info("COLLECTION_FINISHED", compStatus === "COLLECTED" ? `arquivos guardados no painel, aguardando o comando de envio (${ready} ZIP)` : compStatus === "EMPTY" ? "mês sem XML: nada a enviar" : "todos os XMLs já haviam sido enviados antes", "READY_TO_SEND");

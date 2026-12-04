@@ -30,6 +30,21 @@ describe("coleta guarda e espera o comando de envio (modo MANUAL)", () => {
     expect((await env.one("select count(*)::int n from email_deliveries")).n).toBe(0);
   });
 
+  it("coletar de novo o mesmo conteúdo já enviado: execução vira 'ENVIADO' (nada novo), competência continua SENT e nada fica aguardando", async () => {
+    env = await setupPipeline({ sendMode: "MANUAL" });
+    await env.enqueue();
+    await env.run();
+    await requestSend(env);
+    await env.run();
+    expect(env.smtp.messages).toHaveLength(1);
+    const again = await env.enqueue();
+    await env.run();
+    expect(await env.one("select status, stage from executions where id=$1", [again.id])).toEqual({ status: "SUCCESS", stage: "SENT" });
+    expect((await env.one("select status from competencies")).status).toBe("SENT");
+    expect(env.smtp.messages).toHaveLength(1); // não reenviou
+    expect((await env.one("select count(*)::int n from competencies where status='COLLECTED'")).n).toBe(0);
+  });
+
   it("comando de envio: manda ZIP+PDF ao e-mail lido do sistema do cliente e marca tudo como enviado", async () => {
     env = await setupPipeline({ sendMode: "MANUAL", mock: { accountantEmail: "contador-real@exemplo.test" } });
     await env.enqueue();
