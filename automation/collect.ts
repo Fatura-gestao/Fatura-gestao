@@ -120,7 +120,7 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
         searchXmls(page, { startIso: input.period.start, endIso: input.period.end, state, timeoutMs: t.pageMs }),
       );
       if (outcome.kind === "EMPTY") {
-        await emit({ step: `DOWNLOAD_${state}`, status: "SKIPPED", message: "Nenhum arquivo encontrado" });
+        await emit({ step: `DOWNLOAD_${state}`, status: "SKIPPED", message: `Nenhum arquivo encontrado (${outcome.diag ?? "sem diagnóstico"})` });
         results.push({ state, found: 0, sections: [], truncated: null, files: [], archive: null, report: null, extraFiles: 0 });
         continue;
       }

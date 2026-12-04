@@ -62,7 +62,7 @@ export async function setDateField(field: Locator, iso: string, label: string): 
 }
 
 export type SearchOutcome =
-  | { kind: "EMPTY" }
+  | { kind: "EMPTY"; diag?: string }
   | {
       kind: "FOUND";
       total: number; // soma de todas as seções ("NFe", "NFCe", "Compra fiscal"…) = o que o ZIP deve conter
@@ -111,12 +111,19 @@ export async function searchXmls(
 
   const deadline = Date.now() + input.timeoutMs;
   while (Date.now() < deadline) {
-    if (await sel.xml.empty(page).isVisible().catch(() => false)) return { kind: "EMPTY" };
+    if (await sel.xml.empty(page).isVisible().catch(() => false)) {
+      // Pode ser mensagem transitória (carregando) ou sobra da tela anterior: espera assentar e confere de novo.
+      await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+      await page.waitForTimeout(3_000);
+      if (await sel.xml.totals(page).first().isVisible().catch(() => false)) continue;
+      if (await sel.xml.empty(page).isVisible().catch(() => false)) return { kind: "EMPTY", diag: await describeEmpty(page) };
+      continue;
+    }
     if (await sel.xml.totals(page).first().isVisible().catch(() => false)) {
       const sections = parseTotalSections(await sel.xml.totals(page).allInnerTexts());
       const total = sumTotals(sections);
       if (sections.length === 0) throw new AutomationError("DOWNLOAD_FAILED", 'Não foi possível ler "Total de arquivos de …"');
-      if (total === 0) return { kind: "EMPTY" };
+      if (total === 0) return { kind: "EMPTY", diag: await describeEmpty(page) };
       const keys = extractAccessKeys(await sel.xml.cells(page).allInnerTexts().catch(() => []));
       const banner = await sel.xml.truncationBanner(page).innerText().catch(() => "");
       return { kind: "FOUND", total, sections, keys, truncated: parseTruncationBanner(banner) };
@@ -124,4 +131,13 @@ export async function searchXmls(
     await page.waitForTimeout(250);
   }
   throw new AutomationError("DOWNLOAD_TIMEOUT", "A busca não retornou resultado nem a mensagem de vazio no prazo");
+}
+
+/** Diagnóstico de um resultado vazio: datas/estado que o site tinha no formulário e o texto visível (sem dados pessoais além do que já está na tela de busca). */
+async function describeEmpty(page: Page): Promise<string> {
+  const start = await resolveDateField(page, "start").then(valueOf).catch(() => "?");
+  const end = await resolveDateField(page, "end").then(valueOf).catch(() => "?");
+  const state = await sel.xml.state(page).evaluate((el: HTMLSelectElement) => el.selectedOptions?.[0]?.textContent?.trim() ?? "").catch(() => "?");
+  const text = (await page.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 400);
+  return `datas no formulário: ${start} a ${end}; estado: ${state}; tela: "${text}"`;
 }
