@@ -27,7 +27,11 @@ export class SupabaseStorage implements StorageProvider {
       duplex: "half",
       signal: this.signal(),
     });
-    if (!res.ok) throw new Error(`Supabase Storage put falhou: HTTP ${res.status}`);
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 200);
+      const hint = res.status === 404 ? ` — confira se o bucket "${this.cfg.bucket}" existe no Supabase (Storage) e se o segredo STORAGE_BUCKET tem exatamente esse nome` : "";
+      throw new Error(`Supabase Storage put falhou: HTTP ${res.status} ${body}${hint}`);
+    }
   }
   async getToFile(key: string, localPath: string): Promise<void> {
     const res = await fetch(this.url(key), { headers: this.headers(), signal: this.signal() });
