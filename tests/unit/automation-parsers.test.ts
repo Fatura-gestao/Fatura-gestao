@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { zipSync, strToU8 } from "fflate";
+import { zipSync, unzipSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import { parseCompany, parseEnvironment, extractAccessKeys, reconcile } from "@/automation/parsers";
 import { materializeDownload } from "@/automation/download/extract";
@@ -69,6 +69,24 @@ describe("materializeDownload", () => {
     expect((await materializeDownload(join(d, "r.pdf"), "r.pdf", join(d, "o2")))[0]!.kind).toBe("REPORT_PDF");
     writeFileSync(join(d, "f.zip"), zipSync({ "relatorio.pdf": strToU8("não sou pdf") }));
     await expect(materializeDownload(join(d, "f.zip"), "f.zip", join(d, "o3"))).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
+  });
+  it("ZIP de ZIPs do site: abre xmlnfce-/xmlCompraFiscal-, ignora o zip-<CNPJ> repetido e reescreve um ZIP limpo", async () => {
+    const d = dir();
+    const stale = zipSync({ "velho.xml": xml("velho") });
+    const outer = zipSync({
+      "xmlnfce-55918543000184.zip": zipSync({ "n1.xml": xml("n1"), "n2.xml": xml("n2") }),
+      "xmlCompraFiscal-55918543000184.zip": zipSync({ "c1.xml": xml("c1") }),
+      "zip-55918543000184.zip": stale,
+    });
+    const zip = join(d, "x.zip");
+    writeFileSync(zip, outer);
+    const out = await materializeDownload(zip, "zip-55918543000184.zip", join(d, "o"));
+    expect(out.map((o) => o.filename).sort()).toEqual(["c1.xml", "n1.xml", "n2.xml"]);
+    const rewritten = Object.keys(unzipSync(new Uint8Array(readFileSync(zip)))).sort();
+    expect(rewritten).toEqual(["c1.xml", "n1.xml", "n2.xml"]); // sem ZIPs aninhados nem o "velho.xml"
+    // só ZIPs internos sem XML ⇒ erro com diagnóstico
+    writeFileSync(join(d, "v.zip"), zipSync({ "zip-1.zip": stale }));
+    await expect(materializeDownload(join(d, "v.zip"), "v.zip", join(d, "o2"))).rejects.toMatchObject({ code: "DOWNLOAD_FAILED" });
   });
   it("ZIP: extrai só .xml e neutraliza zip-slip", async () => {
     const d = dir();

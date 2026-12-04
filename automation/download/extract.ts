@@ -1,6 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { AutomationError } from "@/lib/domain/errors";
 import { sanitizeFilename, uniqueFilename } from "@/lib/storage/paths";
 
@@ -45,14 +45,36 @@ export async function materializeDownload(filePath: string, suggestedName: strin
   };
 
   if (isZip(bytes)) {
-    let entries: Record<string, Uint8Array>;
-    try {
-      entries = unzipSync(bytes, { filter: (f) => !f.name.endsWith("/") && /\.(xml|pdf)$/i.test(f.name) });
-    } catch (e) {
-      throw new AutomationError("DOWNLOAD_FAILED", `ZIP corrompido: ${(e as Error).message}`);
-    }
+    // O site entrega um ZIP "de ZIPs": xmlnfce-<CNPJ>.zip, xmlCompraFiscal-<CNPJ>.zip… (um por tipo de documento) e ainda
+    // um zip-<CNPJ>.zip que é o download ANTERIOR preso dentro do novo (ignorado: seria duplicar/misturar arquivos velhos).
+    const wanted = (name: string) => !name.endsWith("/") && /\.(xml|pdf|zip)$/i.test(name);
+    const isStaleZip = (name: string) => /^zip-[^/]*\.zip$/i.test(name.split("/").pop() ?? "");
+    const flat: Array<[string, Uint8Array]> = [];
+    let nested = 0;
+    const walk = (zip: Uint8Array, depth: number) => {
+      let entries: Record<string, Uint8Array>;
+      try {
+        entries = unzipSync(zip, { filter: (f) => wanted(f.name) && !isStaleZip(f.name) });
+      } catch (e) {
+        throw new AutomationError("DOWNLOAD_FAILED", `ZIP corrompido: ${(e as Error).message}`);
+      }
+      for (const [name, data] of Object.entries(entries)) {
+        if (/\.zip$/i.test(name)) {
+          if (depth >= 2 || !isZip(data)) continue; // não desce mais que 2 níveis
+          nested++;
+          walk(data, depth + 1);
+        } else flat.push([name, data]);
+      }
+    };
+    walk(bytes, 0);
     // save() sanitiza o nome: "../x.xml" vira "x.xml" (sem zip-slip)
-    for (const [name, data] of Object.entries(entries)) await save(name, data, /\.pdf$/i.test(name) ? "REPORT_PDF" : "XML");
+    for (const [name, data] of flat) await save(name, data, /\.pdf$/i.test(name) ? "REPORT_PDF" : "XML");
+    if (nested > 0 && out.length > 0) {
+      // Reescreve o ZIP guardado/enviado só com os arquivos do período (sem ZIPs aninhados nem restos de downloads antigos).
+      const clean: Record<string, Uint8Array> = {};
+      for (const f of out) clean[f.filename] = new Uint8Array(await readFile(f.path));
+      await writeFile(filePath, zipSync(clean));
+    }
     if (out.length === 0) {
       // Diagnóstico: o que o ZIP realmente contém (nomes com chaves de 44 dígitos mascaradas).
       const names: string[] = [];
