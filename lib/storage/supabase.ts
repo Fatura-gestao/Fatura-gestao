@@ -13,7 +13,9 @@ export class SupabaseStorage implements StorageProvider {
   readonly name = "supabase";
   constructor(private readonly cfg: { url: string; serviceKey: string; bucket: string; timeoutMs?: number }) {}
 
-  private url(key: string) { return `${this.cfg.url.replace(/\/+$/, "")}/storage/v1/object/${this.cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`; }
+  /** Só a origem (https://xxxx.supabase.co): ignora barra final e sufixos colados no segredo, como /rest/v1 ou /storage/v1. */
+  private base() { try { return new URL(this.cfg.url.trim()).origin; } catch { return this.cfg.url.trim().replace(/\/+$/, ""); } }
+  private url(key: string) { return `${this.base()}/storage/v1/object/${this.cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`; }
   private headers(extra: Record<string, string> = {}) { return { Authorization: `Bearer ${this.cfg.serviceKey}`, apikey: this.cfg.serviceKey, ...extra }; }
   private signal() { return AbortSignal.timeout(this.cfg.timeoutMs ?? 120_000); }
 
