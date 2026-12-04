@@ -93,6 +93,17 @@ describe("fluxo completo contra a réplica local (baseada no vídeo)", () => {
     expect(site!.searches[0]!.from).toBe("2026-10-01");
   });
 
+  it("campo de data só-leitura com calendário (nome data_inicial, rótulo sem associação): o robô acha pelo nome e define o valor direto", async () => {
+    const { result } = await run({ dateInput: "datepicker" });
+    expect((await result).totalFound).toBe(5);
+    expect(site!.searches[0]!.from).toBe("01/10/2026");
+  });
+
+  it("campo de data que o robô não consegue preencher: o erro mostra COMO o campo é (tag, type, name, readonly…) para ajustar rápido", async () => {
+    const { result } = await run({ dateInput: "broken" });
+    await expect(result).rejects.toThrow(/Elemento: <input[^>]*type="text"/);
+  });
+
   it("zero resultados nos dois estados: sucesso com 0 arquivos, sem download nem relatório", async () => {
     const { result } = await run({ files: { APROVADO: [], CANCELADO: [] } });
     const r = await result;

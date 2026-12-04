@@ -59,6 +59,20 @@ export const sel = {
     heading: (p: Page) => p.getByText(/ENVIAR XML PARA O ESCRIT[ÓO]RIO/i).first(),
     dateStart: (p: Page) => p.getByLabel("Data Inicial").first(),
     dateEnd: (p: Page) => p.getByLabel("Data Final").first(),
+    /**
+     * Candidatos ao campo de data, do mais ao menos específico (o 1º que existir na página é usado):
+     * <input> com nome/id data_inicial|dataInicial (a URL do site é /enviarXml/filtro?data_inicial=…), <input> associado ao rótulo,
+     * o rótulo "solto" e, por fim, o placeholder.
+     */
+    dateCandidates: (p: Page, which: "start" | "end"): Locator[] => {
+      const [snake, camel, label, word] = which === "start" ? ["data_inicial", "dataInicial", "Data Inicial", "inicial"] : ["data_final", "dataFinal", "Data Final", "final"];
+      return [
+        p.locator(`input[name="${snake}" i], input[id="${snake}" i], input[name="${camel}" i], input[id="${camel}" i]`),
+        p.locator("input").and(p.getByLabel(label)),
+        p.getByLabel(label),
+        p.locator(`input[placeholder*="${word}" i]`),
+      ];
+    },
     state: (p: Page) => p.getByLabel("Estado").or(p.locator("select")).first(),
     search: (p: Page) => btn(p, "Buscar Arquivos"),
     empty: (p: Page) => p.getByText(/Nenhum arquivo encontrado/i).first(),

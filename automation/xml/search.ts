@@ -5,18 +5,48 @@ import { extractAccessKeys, parseTotalSections, parseTruncationBanner, sumTotals
 import { sel } from "../selectors";
 import type { DocState } from "../types";
 
+/** Acha o campo de data na página: o primeiro candidato (ver selectors.dateCandidates) que existir. */
+export async function resolveDateField(page: Page, which: "start" | "end"): Promise<Locator> {
+  const candidates = sel.xml.dateCandidates(page, which);
+  for (const c of candidates) if ((await c.count().catch(() => 0)) > 0) return c.first();
+  return candidates[2]!.first(); // não achou nada: devolve o do rótulo para o erro dizer o que viu
+}
+
+/** O que realmente está no campo (funciona para <input>, e devolve o texto se for outro elemento). */
+const valueOf = (field: Locator) =>
+  field.evaluate((el) => (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? "").trim())).catch(() => "?");
+
+/** Descrição curta do elemento achado — vai no erro para sabermos como o site realmente monta o campo. */
+async function describeField(field: Locator): Promise<string> {
+  return field.evaluate((el) => {
+    const a = (n: string) => el.getAttribute(n);
+    const attrs = ["type", "name", "id", "placeholder", "readonly", "disabled", "class", "inputmode", "data-provide"].map((n) => (a(n) === null ? "" : `${n}="${(a(n) ?? "").slice(0, 40)}"`)).filter(Boolean).join(" ");
+    return `<${el.tagName.toLowerCase()} ${attrs}>`;
+  }).catch(() => "(elemento não encontrado)");
+}
+
 /**
  * Preenche um campo de data e CONFERE o que ficou. Os prints 3 e 4 mostram campos com valor corrompido
  * ("31/10/202", "3/11/0202"), então nunca se confia no preenchimento: lê de volta e só segue se
  * o valor lido == data pedida. Estratégias em ordem: (1) fill "dd/mm/aaaa"; (2) digitar só dígitos
- * (máscaras); (3) fill ISO (input type=date).
+ * (máscaras); (3) fill ISO (input type=date); (4) definir o valor direto pelo navegador (campo só-leitura com calendário,
+ * ou escondido) nos dois formatos, avisando o site com os eventos input/change.
  */
 export async function setDateField(field: Locator, iso: string, label: string): Promise<void> {
-  const readBack = async () => parseDateInput(await field.inputValue().catch(() => ""));
+  const readBack = async () => parseDateInput(await valueOf(field));
+  const setDirect = (value: string) =>
+    field.evaluate((el, v) => {
+      const input = el as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter ? setter.call(input, v) : (input.value = v);
+      for (const t of ["input", "change", "blur"]) input.dispatchEvent(new Event(t, { bubbles: true }));
+    }, value);
   const strategies: Array<() => Promise<void>> = [
     async () => field.fill(toBR(iso)),
     async () => { await field.click(); await field.fill(""); await field.pressSequentially(toBR(iso).replace(/\//g, ""), { delay: 40 }); },
     async () => field.fill(iso),
+    async () => setDirect(toBR(iso)),
+    async () => setDirect(iso),
   ];
   for (const apply of strategies) {
     try {
@@ -27,8 +57,8 @@ export async function setDateField(field: Locator, iso: string, label: string): 
       /* tenta a próxima */
     }
   }
-  const seen = await field.inputValue().catch(() => "?");
-  throw new AutomationError("DATE_MISMATCH", `Campo "${label}" não aceitou ${toBR(iso)} (ficou "${seen}")`);
+  const seen = await valueOf(field);
+  throw new AutomationError("DATE_MISMATCH", `Campo "${label}" não aceitou ${toBR(iso)} (ficou "${seen}"). Elemento: ${await describeField(field)}`);
 }
 
 export type SearchOutcome =
@@ -46,8 +76,8 @@ export async function searchXmls(
   page: Page,
   input: { startIso: string; endIso: string; state: DocState; timeoutMs: number },
 ): Promise<SearchOutcome> {
-  await setDateField(sel.xml.dateStart(page), input.startIso, "Data Inicial");
-  await setDateField(sel.xml.dateEnd(page), input.endIso, "Data Final");
+  await setDateField(await resolveDateField(page, "start"), input.startIso, "Data Inicial");
+  await setDateField(await resolveDateField(page, "end"), input.endIso, "Data Final");
 
   const select = sel.xml.state(page);
   await select.selectOption({ label: input.state });
@@ -60,8 +90,9 @@ export async function searchXmls(
   }
 
   // Confere de novo as datas imediatamente antes de buscar (a seleção de estado pode recarregar o formulário).
-  for (const [loc, iso, label] of [[sel.xml.dateStart(page), input.startIso, "Data Inicial"], [sel.xml.dateEnd(page), input.endIso, "Data Final"]] as const) {
-    if (parseDateInput(await loc.inputValue()) !== iso) await setDateField(loc, iso, label);
+  for (const [which, iso, label] of [["start", input.startIso, "Data Inicial"], ["end", input.endIso, "Data Final"]] as const) {
+    const loc = await resolveDateField(page, which);
+    if (parseDateInput(await valueOf(loc)) !== iso) await setDateField(loc, iso, label);
   }
 
   await sel.xml.search(page).click();

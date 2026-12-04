@@ -15,7 +15,7 @@ export type MockOptions = {
   environment?: "Produção" | "Homologação";
   company?: string;
   cnpj?: string; // vai no nome do ZIP: zip-<cnpj>.zip
-  dateInput?: "text" | "date" | "broken"; // broken: trunca o valor (reproduz "31/10/202")
+  dateInput?: "text" | "date" | "broken" | "datepicker"; // broken: trunca o valor (reproduz "31/10/202"); datepicker: <input name=data_inicial readonly> dentro de um grupo, rótulo SEM associação (como widgets de calendário)
   files?: { APROVADO?: string[]; CANCELADO?: string[] }; // chaves de acesso por estado
   section?: "NFe" | "NFCe" | "Compra fiscal"; // rótulo "Total de arquivos de …"
   truncateRowsAt?: number; // mostra só N linhas e o banner "Exibindo os primeiros N registros de um total de T"
@@ -73,8 +73,11 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
   <nav><a href="/enviarXml">Enviar XML</a></nav>
   <h2>ENVIAR XML PARA O ESCRITÓRIO</h2><a href="#" role=button>Filtrar por cfop</a>
   <div id=banner style="display:none">&gt;&gt;Filtrando os documentos cancelados</div>
-  <label for=di>Data Inicial</label><input id=di ${dateAttr}>
-  <label for=df>Data Final</label><input id=df ${dateAttr}>
+  ${opt.dateInput === "datepicker"
+    ? `<label class=lbl>Data Inicial</label><div class="input-group date"><input id=di name=data_inicial type=text readonly placeholder="dd/mm/aaaa"><span>📅</span></div>
+  <label class=lbl>Data Final</label><div class="input-group date"><input id=df name=data_final type=text readonly placeholder="dd/mm/aaaa"><span>📅</span></div>`
+    : `<label for=di>Data Inicial</label><input id=di ${dateAttr}>
+  <label for=df>Data Final</label><input id=df ${dateAttr}>`}
   <label for=st>Estado</label><select id=st><option>APROVADO</option><option>CANCELADO</option></select>
   <button id=busca>Buscar Arquivos</button>
   <div id=res></div>
