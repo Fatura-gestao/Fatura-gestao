@@ -53,7 +53,15 @@ export async function materializeDownload(filePath: string, suggestedName: strin
     }
     // save() sanitiza o nome: "../x.xml" vira "x.xml" (sem zip-slip)
     for (const [name, data] of Object.entries(entries)) await save(name, data, /\.pdf$/i.test(name) ? "REPORT_PDF" : "XML");
-    if (out.length === 0) throw new AutomationError("DOWNLOAD_FAILED", "ZIP sem nenhum arquivo .xml/.pdf");
+    if (out.length === 0) {
+      // Diagnóstico: o que o ZIP realmente contém (nomes com chaves de 44 dígitos mascaradas).
+      const names: string[] = [];
+      try {
+        unzipSync(bytes, { filter: (f) => { names.push(`${f.name.replace(/\d{20,}/g, "#")} (${f.originalSize} B)`); return false; } });
+      } catch { /* só diagnóstico */ }
+      const list = names.length ? `${names.length} entrada(s): ${names.slice(0, 8).join("; ")}` : "ZIP vazio (nenhuma entrada)";
+      throw new AutomationError("DOWNLOAD_FAILED", `ZIP sem nenhum arquivo .xml/.pdf — ${list}; tamanho do ZIP: ${size} B`);
+    }
   } else if (isPdf(bytes)) {
     await save(/\.pdf$/i.test(suggestedName) ? suggestedName : `${suggestedName || "relatorio"}.pdf`, bytes, "REPORT_PDF");
   } else if (looksLikeXml(bytes)) {
