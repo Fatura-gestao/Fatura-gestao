@@ -407,6 +407,7 @@ async function handleFailure(deps: PipelineDeps, client: ClientRuntime, exec: an
   const retry = shouldRetry({ attempt: job.attempts, maxAttempts: job.max_attempts, retryable: c.retryable });
   const cur = (await pool.query("select sent_files, total_files from executions where id=$1", [exec.id])).rows[0];
   await log.error("EXECUTION_ERROR", `${c.code}: ${c.message}`, errStage, { attempt: job.attempts, willRetry: retry });
+  console.log(`[exec] ERRO ${c.code} (${errStage}, tentativa ${job.attempts}/${job.max_attempts}): ${c.message}`); // aparece no log do GitHub Actions
 
   if (retry) {
     const delay = computeBackoffMs(job.attempts, deps.backoff ?? DEFAULT_BACKOFF);
