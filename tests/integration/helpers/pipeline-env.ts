@@ -50,7 +50,7 @@ export async function startSmtp(): Promise<Smtp> {
 export type Env = Awaited<ReturnType<typeof setupPipeline>>;
 
 /** Os testes antigos cobrem o envio automático; passe sendMode:"MANUAL" para o fluxo "guarda e espera o comando". */
-export async function setupPipeline(o: { mock?: MockOptions; password?: string; sendMode?: "MANUAL" | "AUTO" } = {}) {
+export async function setupPipeline(o: { mock?: MockOptions; password?: string; sendMode?: "MANUAL" | "AUTO"; salesReport?: boolean } = {}) {
   const db = await createTestDb();
   const cnpj = makeCnpj("112223330001");
   const site: MockSite = await startMockSite({ cnpj, accountantEmail: "contab-x@exemplo.test", ...o.mock }); // o ZIP do site traz o CNPJ do cliente no nome
@@ -74,6 +74,7 @@ export async function setupPipeline(o: { mock?: MockOptions; password?: string; 
     workerId: "w-test", emailFrom: "robo@exemplo.test", workDir: join(base, "work"), errorsDir: join(base, "errors"),
     timeouts: { loginMs: 8000, pageMs: 8000, downloadMs: 10_000 },
     backoff: { baseMs: 10, factor: 1, maxMs: 10, jitter: 0 },
+    salesReport: o.salesReport ?? false, // testes antigos sem o relatório de vendas; há testes próprios para ele
   };
   return {
     pool: db.pool, site, smtp, storage, deps, clientId, base,

@@ -49,7 +49,7 @@ describe("fluxo completo contra a réplica local (baseada no vídeo)", () => {
     expect(site!.searches[0]!.from).toMatch(/^(01\/10\/2026|2026-10-01)$/);
     expect(site!.searches[0]!.to).toMatch(/^(31\/10\/2026|2026-10-31)$/);
     const names = events.filter((e) => e.status === "SUCCESS").map((e) => e.step);
-    expect(names).toEqual(["LOGIN", "ACCOUNTANT_PAGE", "XML_PAGE_APROVADO", "SEARCH_APROVADO", "DOWNLOAD_APROVADO", "REPORT_APROVADO", "XML_PAGE_CANCELADO", "SEARCH_CANCELADO"]);
+    expect(names).toEqual(["LOGIN", "ACCOUNTANT_PAGE", "XML_PAGE_APROVADO", "SEARCH_APROVADO", "DOWNLOAD_APROVADO", "REPORT_APROVADO", "XML_PAGE_CANCELADO", "SEARCH_CANCELADO", "SALES_REPORT"]);
     expect(events.find((e) => e.step === "DOWNLOAD_CANCELADO")?.status).toBe("SKIPPED");
   });
 
@@ -305,6 +305,29 @@ describe("erros (§69) — código, retentabilidade e screenshot", () => {
     it("download por tipo incompleto continua sendo detectado (RESULT_MISMATCH)", async () => {
       const { result } = await S({ APROVADO: { NFCe: keys(1, 5), NFe: keys(100, 2) } }, {}, { zipOmit: 1 });
       await expect(result).rejects.toMatchObject({ code: "RESULT_MISMATCH" });
+    });
+  });
+
+  describe("relatório de vendas (Relatórios → Relatório de Vendas → Gerar Relatório → PDF)", () => {
+    it("gera o PDF com o período do mês (datas dd/mm/aaaa) e devolve em salesReport", async () => {
+      const { result } = await run({});
+      const r = await result;
+      expect(r.salesReport).not.toBeNull();
+      expect(readFileSync(r.salesReport!.path).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+      expect(site!.salesReports).toHaveLength(1);
+      expect(site!.salesReports[0]!.from).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    });
+    it("tela de relatórios inexistente: a coleta de XML segue, só fica um aviso", async () => {
+      const { result } = await run({ salesReport: "none" });
+      const r = await result;
+      expect(r.salesReport).toBeNull();
+      expect(r.results.find((x) => x.state === "APROVADO")!.files.length).toBeGreaterThan(0);
+      expect(r.notices.join(" ")).toMatch(/Relatório de vendas não gerado/);
+    }, 90_000);
+    it("includeSalesReport=false: nem tenta", async () => {
+      const { result } = await run({}, { includeSalesReport: false });
+      expect((await result).salesReport).toBeNull();
+      expect(site!.salesReports).toHaveLength(0);
     });
   });
 });

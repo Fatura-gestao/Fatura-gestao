@@ -8,7 +8,7 @@ import type { XmlKind as KindName } from "@/automation/download/download";
 import { loadClientRuntime, type ClientRuntime } from "@/lib/clients/repo";
 import type { KeyRing } from "@/lib/crypto/secrets";
 import { AutomationError, classifyError } from "@/lib/domain/errors";
-import { artifactFileName } from "@/lib/domain/naming";
+import { artifactFileName, salesReportFileName } from "@/lib/domain/naming";
 import { parseRecipients, resolveRecipient } from "@/lib/domain/recipient";
 import { RESUME_STAGE, deriveStatus, errorStageFor, isErrorStage, type Stage } from "@/lib/domain/state-machine";
 import { splitIntoParts } from "@/lib/email/chunking";
@@ -42,6 +42,8 @@ export type PipelineDeps = {
   leaseSeconds?: number;
   backoff?: BackoffConfig;
   collect?: typeof collectXmls; // injetável em testes
+  /** Gera o "Relatório de vendas" do mês na coleta. Padrão true. */
+  salesReport?: boolean;
 };
 
 class JobCancelled extends Error { constructor() { super("Execução cancelada"); this.name = "JobCancelled"; } }
@@ -172,7 +174,7 @@ async function runCollection(
     baseUrl: client.systemUrl, username: client.username, password: client.password,
     period: { start: toDate(exec.period_start), end: toDate(exec.period_end) },
     states: client.settings.statesToCollect, downloadsDir: deps.workDir /* o coletor acrescenta /<execução>/<estado> */, errorsDir: deps.errorsDir,
-    clientId: client.id, executionCode: exec.code, expectedCnpj: client.cnpj, allowHomologation: client.settings.allowHomologation, includeReport: true,
+    clientId: client.id, executionCode: exec.code, expectedCnpj: client.cnpj, allowHomologation: client.settings.allowHomologation, includeReport: true, includeSalesReport: deps.salesReport !== false,
     headless: deps.headless, timeouts: deps.timeouts, onStep,
   });
 }
@@ -281,6 +283,31 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
                                   xml_count, storage_path, file_size, file_hash, content_signature)
            values ($1,$2,$3,$4,$5,'REPORT_PDF',$6,1,1,0,$7,$8,$9,$10)`,
           [exec.id, client.id, exec.competency_year, exec.competency_month, r.state, display, storagePath, r.report.size, reportHash, sig]);
+        nNew++;
+      } catch (e) { if ((e as { code?: string }).code !== "23505") throw e; }
+    }
+  }
+  // Relatório de vendas do mês: vai junto sempre que houver XML a entregar (novo ou reaproveitado). Um por competência.
+  if (collected.salesReport && nNew + nReuse > 0) {
+    const SIG = "sales-report";
+    const comp = [client.id, exec.competency_year, exec.competency_month] as const;
+    const live = (await pool.query(
+      `select id, status from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and kind='REPORT_PDF' and content_signature=$4
+          and status in ('READY','SENT') and deleted_at is null and storage_path is not null`, [...comp, SIG])).rows;
+    if (live.length > 0) {
+      await pool.query(`update artifacts set status='READY', sent_at=null where id = any($1::uuid[]) and status='SENT'`, [live.map((a) => a.id)]);
+    } else {
+      const display = salesReportFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month });
+      const storagePath = buildStoragePath({ clientId: client.id, year: exec.competency_year, month: exec.competency_month, executionCode: exec.code, filename: display });
+      try { await storage.put(storagePath, collected.salesReport.path, "application/pdf"); } catch (e) {
+        throw new AutomationError("STORAGE_UNAVAILABLE", `Falha ao guardar ${display}: ${(e as Error).message.split("\n")[0]}`, { cause: e });
+      }
+      try {
+        await pool.query(
+          `insert into artifacts (execution_id, client_id, competency_year, competency_month, document_state, kind, display_name, part_number, part_total,
+                                  xml_count, storage_path, file_size, file_hash, content_signature)
+           values ($1,$2,$3,$4,'APROVADO','REPORT_PDF',$5,1,1,0,$6,$7,$8,$9)`,
+          [exec.id, ...comp, display, storagePath, collected.salesReport.size, collected.salesReport.hash, SIG]);
         nNew++;
       } catch (e) { if ((e as { code?: string }).code !== "23505") throw e; }
     }

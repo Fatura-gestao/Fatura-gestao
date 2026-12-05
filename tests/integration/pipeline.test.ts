@@ -77,6 +77,26 @@ describe("MVP §82: cadastrar → executar → login → baixar → guardar → 
     expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename?.startsWith("XML- Compras"))!)).toHaveLength(1);
   });
 
+  it("relatório de vendas do mês vai junto: 'Relatório de vendas - <mês> - <ano> - <Empresa>.pdf'; reenvio autorizado não duplica", async () => {
+    env = await setupPipeline({ salesReport: true });
+    await env.enqueue();
+    await env.run();
+    const names = env.smtp.messages[0]!.attachments.map((a) => a.filename).sort();
+    expect(names).toEqual([PDF, "Relatório de vendas - novembro - 2026 - Cliente X.pdf", ZIP]);
+    const sales = env.smtp.messages[0]!.attachments.find((a) => a.filename?.startsWith("Relatório de vendas"))!;
+    expect(sales.content.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(env.site.salesReports).toEqual([{ from: "01/11/2026", to: "30/11/2026" }]);
+    expect((await env.one("select count(*)::int n from artifacts where content_signature='sales-report'")).n).toBe(1);
+  });
+
+  it("relatório de vendas indisponível no site: XMLs saem normalmente, fica só o aviso", async () => {
+    env = await setupPipeline({ salesReport: true, mock: { salesReport: "none" } });
+    await env.enqueue();
+    await env.run();
+    expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
+    expect((await env.one("select remote_notice from executions")).remote_notice).toMatch(/Relatório de vendas não gerado/);
+  });
+
   it("estado CANCELADO também é coletado: 3 anexos (Autorizado ZIP+PDF, Cancelado só ZIP — nunca PDF de cancelados) num e-mail", async () => {
     env = await setupPipeline({ mock: { files: { APROVADO: keys(1, 2), CANCELADO: keys(100, 3) } } });
     await env.enqueue();

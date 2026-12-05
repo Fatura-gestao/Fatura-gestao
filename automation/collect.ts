@@ -7,6 +7,7 @@ import { sanitizeFilename } from "@/lib/storage/paths";
 import { withIsolatedPage } from "./browser/context";
 import { allowedKinds, downloadAll, downloadByType, kindOfSection, type KindArchive, type XmlKind } from "./download/download";
 import { generateReportPdf } from "./download/report";
+import { generateSalesReport } from "./download/sales-report";
 import { login } from "./login/login";
 import { readAccountantInfo } from "./navigation/accountant-page";
 import { openXmlPage } from "./navigation/xml-page";
@@ -33,6 +34,8 @@ export type CollectInput = {
   readAccountant?: boolean;
   /** Gera também o relatório PDF ("Gerar PDF" → "Relatório de XMLs"). Padrão true. */
   includeReport?: boolean;
+  /** Gera o "Relatório de vendas" do período (Relatórios → Relatório de Vendas). Falha aqui NÃO derruba a coleta. Padrão true. */
+  includeSalesReport?: boolean;
   headless?: boolean;
   timeouts?: Partial<Timeouts>;
   onStep?: (e: StepEvent) => void | Promise<void>;
@@ -60,6 +63,8 @@ export type CollectOutput = {
   accountant: { emails: string[]; autoSend: boolean | null; error: string | null };
   archiveCnpj: string | null;
   results: StateResult[];
+  /** PDF "Relatório de vendas" do período (null se não pedido ou se não deu para gerar — ver notices). */
+  salesReport: FileInfo | null;
   totalFound: number;
   files: CollectedFile[];
 };
@@ -183,8 +188,23 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
       results.push({ state, found: state === "CANCELADO" ? usableTotal || dl.expected : outcome.total, sections: state === "CANCELADO" ? (usable.length ? usable : outcome.sections) : outcome.sections, truncated: outcome.truncated, files: dl.files, archive: dl.archive, report, extraFiles: dl.extra, kinds: dl.kinds, byKind: dl.byKind });
     }
 
+    // Relatório de vendas do mês: por último (sai da tela de XML). Etapa auxiliar: se falhar, vira aviso e a coleta segue.
+    // Sem screenshot de propósito: o relatório tem nomes de clientes.
+    let salesReport: FileInfo | null = null;
+    if (input.includeSalesReport !== false) {
+      await emit({ step: "SALES_REPORT", status: "STARTED" });
+      try {
+        salesReport = await generateSalesReport(page, { baseUrl: input.baseUrl, startIso: input.period.start, endIso: input.period.end, destPath: join(workDir, "vendas", "relatorio-vendas.pdf"), timeoutMs: t.pageMs });
+        await emit({ step: "SALES_REPORT", status: "SUCCESS" });
+      } catch (raw) {
+        const msg = toAutomationError(raw, "DOWNLOAD_TIMEOUT", input.password).message;
+        notices.push(`Relatório de vendas não gerado: ${msg}`);
+        await emit({ step: "SALES_REPORT", status: "FAILED", message: msg });
+      }
+    }
+
     return {
-      environment: session.environment, company: session.company, notices, accountant, archiveCnpj, results,
+      environment: session.environment, company: session.company, notices, accountant, archiveCnpj, results, salesReport,
       totalFound: results.reduce((s, r) => s + r.found, 0), files: results.flatMap((r) => r.files),
     };
   });

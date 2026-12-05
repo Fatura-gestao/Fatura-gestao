@@ -26,6 +26,8 @@ export type MockOptions = {
   download?: "zip" | "empty" | "html" | "none";
   zipOmit?: number; // devolve N arquivos a menos no ZIP (simula download incompleto)
   report?: "ok" | "none"; // "none": Gerar PDF não abre relatório
+  /** Tela Relatórios → card "Relatório de Vendas" → "Gerar Relatório" (nova aba). "none": a tela não existe (404). */
+  salesReport?: "ok" | "none";
   accountantEmail?: string | null; // e-mail em "Dados do contador" (/escritorio); null = a tela não existe (404)
   autoSend?: boolean; // chave "Envio Xml automático" ligada
   captcha?: boolean;
@@ -37,6 +39,7 @@ export type MockSite = {
   searches: { from: string; to: string; state: string }[];
   clicks: { sendAll: number; report: number; download: number; modalLater: number; typed: Record<string, number> };
   reports: string[]; // estados para os quais o relatório foi aberto
+  salesReports: { from: string; to: string }[]; // relatórios de vendas gerados (datas digitadas)
   close: () => Promise<void>;
 };
 
@@ -50,7 +53,7 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
     user: "cliente", pass: "S3nha!Secreta", environment: "Produção", company: "EMPRESA EXEMPLO LTDA", cnpj: "12345678000195",
     dateInput: "text", section: "NFe", download: "zip", report: "ok", accountantEmail: "contab-mock@exemplo.test" as string | null, files: { APROVADO: keys(1, 5), CANCELADO: [] }, ...o,
   } as Required<Pick<MockOptions, "user" | "pass" | "environment" | "company" | "cnpj" | "dateInput" | "section" | "download" | "report" | "files" | "accountantEmail">> & MockOptions;
-  const state = { searches: [] as MockSite["searches"], clicks: { sendAll: 0, report: 0, download: 0, modalLater: 0, typed: {} as Record<string, number> }, reports: [] as string[] };
+  const state = { searches: [] as MockSite["searches"], clicks: { sendAll: 0, report: 0, download: 0, modalLater: 0, typed: {} as Record<string, number> }, reports: [] as string[], salesReports: [] as { from: string; to: string }[] };
   const sectionsOf = (st: "APROVADO" | "CANCELADO"): Record<string, string[]> => opt.sections?.[st] ?? (opt.files[st]?.length ? { [opt.section]: opt.files[st]! } : {});
   const xmlOf = (k: string) => strToU8(`<?xml version="1.0"?><NFe><chave>${k}</chave>${opt.padding ? "<!--" + pad(k, opt.padding) + "-->" : ""}</NFe>`);
   const COOKIE = "sess=ok123";
@@ -126,6 +129,26 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
       res.writeHead(401); return res.end("{}");
     }
     if (u.pathname === "/dashboard") return authed(req) ? html(res, `<!doctype html><body>${header}<h1>Dashboard</h1>${modalHtml(req)}</body>`) : (res.writeHead(302, { location: "/login" }), res.end());
+    if ((u.pathname === "/relatorios" || u.pathname === "/relatorios/vendas") && (opt.salesReport ?? "ok") === "none") return html(res, "<h1>404</h1>", 404);
+    if (u.pathname === "/relatorios") {
+      if (!authed(req)) return (res.writeHead(302, { location: "/login" }), res.end());
+      return html(res, `<!doctype html><meta charset=utf-8><body>${header}
+<div><h3>Filtro relatórios</h3><input placeholder="Ex.: vendas, compras, comissão, estoque, fiscal..."></div>
+<div class="card"><div class="card-header"><h4>Relatório de Somatório de Vendas</h4><button aria-label="Expandir">v</button></div></div>
+<div class="card" id="vendas"><div class="card-header"><h4>Relatório de Vendas</h4><span>VENDAS</span><button aria-label="Expandir" id="exp">v</button><button aria-label="Favoritar">*</button></div>
+<div class="card-body" id="form" style="display:none">
+<label>Data Inicial</label><div><input type="text" id="di"></div>
+<label>Data Final</label><div><input type="text" id="df"></div>
+<button id="gerar">Gerar Relatório</button></div></div>
+<script>
+document.getElementById('exp').onclick=()=>{document.getElementById('form').style.display='block'};
+document.getElementById('gerar').onclick=()=>{window.open('/relatorios/vendas?di='+encodeURIComponent(document.getElementById('di').value)+'&df='+encodeURIComponent(document.getElementById('df').value),'_blank')};
+</script></body>`);
+    }
+    if (u.pathname === "/relatorios/vendas") {
+      state.salesReports.push({ from: u.searchParams.get("di") ?? "", to: u.searchParams.get("df") ?? "" });
+      return html(res, `<!doctype html><meta charset=utf-8><body><h2>Relatório de vendas</h2><table><tr><td>${u.searchParams.get("di")}</td><td>R$ 1,00</td></tr></table></body>`);
+    }
     if (u.pathname === "/enviarXml") return authed(req) ? html(res, xmlPage(req)) : (res.writeHead(302, { location: "/login" }), res.end());
     if (u.pathname === "/escritorio") {
       if (!authed(req)) return (res.writeHead(302, { location: "/login" }), res.end());
