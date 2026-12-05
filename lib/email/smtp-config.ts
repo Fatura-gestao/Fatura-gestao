@@ -6,6 +6,21 @@ export function parseAddress(from: string): string | null {
   return m ? m[1]!.toLowerCase() : null;
 }
 
+/** Nome que aparece na caixa de entrada no lugar do endereço (vale quando EMAIL_FROM_NAME não é definido e EMAIL_FROM não traz nome). */
+export const DEFAULT_FROM_NAME = "Fatura | Gestão e Serviços";
+
+/** "Nome" + a@b.com → `"Nome" <a@b.com>` (aspas escapadas; sem quebra de linha — evita injeção de cabeçalho). Sem nome ⇒ só o endereço. */
+export function formatFrom(address: string, name: string | null | undefined): string {
+  const clean = (name ?? "").replace(/[\r\n]+/g, " ").replace(/["\\]/g, "").trim();
+  return clean ? `"${clean}" <${address}>` : address;
+}
+
+/** Nome de exibição já presente em `Nome <a@b.com>` (ou null). */
+function nameIn(from: string): string | null {
+  const m = /^\s*"?([^"<>]*?)"?\s*<[^<>\s]+@[^<>\s]+>\s*$/.exec(from);
+  return m && m[1]!.trim() ? m[1]!.trim() : null;
+}
+
 export type SmtpEnvResult = { config: SmtpConfig; from: string; warnings: string[] };
 
 /**
@@ -32,5 +47,7 @@ export function smtpConfigFromEnv(env: Record<string, string | undefined>): Smtp
   if (user && user.includes("@") && fromAddr !== user.toLowerCase()) {
     warnings.push(`EMAIL_FROM (${fromAddr}) é diferente de SMTP_USER (${user.toLowerCase()}). Zoho e a maioria dos provedores só aceitam remetente igual à conta autenticada ou a um alias cadastrado; senão rejeitam o envio.`);
   }
-  return { config: { host, port, secure, user, pass: env.SMTP_PASS }, from, warnings };
+  // Nome de exibição: EMAIL_FROM_NAME (se definido; vazio = sem nome) > nome já presente em EMAIL_FROM > padrão.
+  const display = env.EMAIL_FROM_NAME !== undefined ? env.EMAIL_FROM_NAME : (nameIn(from) ?? DEFAULT_FROM_NAME);
+  return { config: { host, port, secure, user, pass: env.SMTP_PASS }, from: formatFrom(fromAddr, display), warnings };
 }

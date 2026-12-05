@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SMTPServer } from "smtp-server";
 import { simpleParser } from "mailparser";
 import { SmtpEmailProvider } from "@/lib/email/smtp";
-import { parseAddress, smtpConfigFromEnv } from "@/lib/email/smtp-config";
+import { DEFAULT_FROM_NAME, formatFrom, parseAddress, smtpConfigFromEnv } from "@/lib/email/smtp-config";
 
 const base = { SMTP_HOST: "smtp.zoho.com", EMAIL_FROM: "Fatura <robo@exemplo.com.br>", SMTP_USER: "robo@exemplo.com.br", SMTP_PASS: "x" };
 
@@ -37,14 +37,30 @@ describe("smtpConfigFromEnv (cenário do print: Zoho, porta 465, SSL, autentica�
   });
 });
 
-type Seen = { auth: { user?: string; pass?: string }[]; msgs: string[] };
+describe("nome de exibição do remetente (aparece na caixa de entrada no lugar do endereço)", () => {
+  const e = { SMTP_HOST: "smtp.zoho.com", SMTP_USER: "contato@faturagestao.com.br", SMTP_PASS: "x" };
+  it("EMAIL_FROM só com endereço ⇒ usa o nome padrão 'Fatura | Gestão e Serviços'", () => {
+    expect(DEFAULT_FROM_NAME).toBe("Fatura | Gestão e Serviços");
+    expect(smtpConfigFromEnv({ ...e, EMAIL_FROM: "contato@faturagestao.com.br" }).from).toBe('"Fatura | Gestão e Serviços" <contato@faturagestao.com.br>');
+  });
+  it("EMAIL_FROM_NAME tem prioridade; vazio = sem nome; EMAIL_FROM com nome é respeitado", () => {
+    expect(smtpConfigFromEnv({ ...e, EMAIL_FROM: "contato@faturagestao.com.br", EMAIL_FROM_NAME: "Outro Nome" }).from).toBe('"Outro Nome" <contato@faturagestao.com.br>');
+    expect(smtpConfigFromEnv({ ...e, EMAIL_FROM: "contato@faturagestao.com.br", EMAIL_FROM_NAME: "" }).from).toBe("contato@faturagestao.com.br");
+    expect(smtpConfigFromEnv({ ...e, EMAIL_FROM: "Minha Empresa <Contato@FaturaGestao.com.br>" }).from).toBe('"Minha Empresa" <contato@faturagestao.com.br>');
+  });
+  it("formatFrom remove aspas/quebras de linha (sem injeção de cabeçalho)", () => {
+    expect(formatFrom("a@b.com", 'X"\r\nBcc: v@x.com')).toBe('"X Bcc: v@x.com" <a@b.com>');
+  });
+});
+
+type Seen = { auth: { user?: string; pass?: string }[]; msgs: string[]; froms: { name: string; address?: string }[] };
 async function server(opts: { secure: boolean; starttls: boolean }) {
-  const seen: Seen = { auth: [], msgs: [] };
+  const seen: Seen = { auth: [], msgs: [], froms: [] };
   const srv = new SMTPServer({
     secure: opts.secure, logger: false, authOptional: false, allowInsecureAuth: !opts.starttls && !opts.secure,
     disabledCommands: opts.starttls || opts.secure ? [] : ["STARTTLS"], // certificado autoassinado embutido na lib
     onAuth(a, _s, cb) { seen.auth.push({ user: a.username ?? undefined, pass: a.password ?? undefined }); a.username === "robo@exemplo.com.br" && a.password === "senha-ok" ? cb(null, { user: a.username }) : cb(new Error("Invalid login")); },
-    onData(stream, _s, cb) { simpleParser(stream).then((m) => { seen.msgs.push(String(m.subject)); cb(); }, cb); },
+    onData(stream, _s, cb) { simpleParser(stream).then((m) => { seen.msgs.push(String(m.subject)); seen.froms.push(...(m.from?.value ?? [])); cb(); }, cb); },
   });
   await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
   return { seen, port: (srv.server.address() as AddressInfo).port, close: () => new Promise<void>((r) => srv.close(() => r())) };
@@ -60,6 +76,13 @@ describe("SmtpEmailProvider com autenticação (como o Zoho)", () => {
     expect(r.accepted).toEqual(["contab@exemplo.com.br"]);
     expect(s.seen.msgs).toEqual(["XMLs"]);
     expect(s.seen.auth).toEqual([{ user: "robo@exemplo.com.br", pass: "senha-ok" }]);
+    await s.close();
+  });
+  it("o destinatário vê o NOME ('Fatura | Gestão e Serviços') e não só o endereço, com acento e '|' preservados", async () => {
+    const s = await server({ secure: true, starttls: false });
+    const from = smtpConfigFromEnv({ SMTP_HOST: "x", SMTP_USER: "robo@exemplo.com.br", SMTP_PASS: "senha-ok", EMAIL_FROM: "robo@exemplo.com.br" }).from;
+    await new SmtpEmailProvider({ host: "127.0.0.1", port: s.port, secure: true, ...cred }).send({ ...msg, from });
+    expect(s.seen.froms).toEqual([{ name: "Fatura | Gestão e Serviços", address: "robo@exemplo.com.br" }]);
     await s.close();
   });
   it("STARTTLS (porta tipo 587) + AUTH: sobe o TLS antes de autenticar", async () => {
