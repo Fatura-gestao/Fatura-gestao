@@ -95,3 +95,24 @@ describe("lease / worker morto (§61)", () => {
     expect(await hb("intruso")).toBe(false);
   });
 });
+
+describe("reap_stuck_jobs (job preso após worker morrer)", () => {
+  it("lease vencido + cancelamento pedido: a execução é cancelada e libera nova coleta; sem cancelamento volta para a fila", async () => {
+    const c = await insertClient(pool);
+    const { rows: [ex] } = await enqueue(pool, c, 2026, 7);
+    const job = (await claim("w-morto", 1))!;
+    expect(job.status).toBe("RUNNING");
+    await pool.query("update jobs set cancel_requested=true, lease_expires_at=now() - interval '1 minute' where id=$1", [job.id]);
+    expect((await pool.query("select reap_stuck_jobs() n")).rows[0].n).toBeGreaterThan(0);
+    expect((await pool.query("select status from jobs where id=$1", [job.id])).rows[0].status).toBe("CANCELLED");
+    expect((await pool.query("select status from executions where id=$1", [ex.id])).rows[0].status).toBe("CANCELLED");
+    await expect(enqueue(pool, c, 2026, 7)).resolves.toBeDefined(); // não é mais "execução em andamento"
+
+    const { rows: [ex2] } = await enqueue(pool, c, 2026, 8);
+    const j2 = (await claim("w-morto-2", 1))!;
+    await pool.query("update jobs set lease_expires_at=now() - interval '1 minute' where id=$1", [j2.id]);
+    await pool.query("select reap_stuck_jobs()");
+    expect((await pool.query("select status from jobs where id=$1", [j2.id])).rows[0].status).toBe("RETRY");
+    expect((await pool.query("select status from executions where id=$1", [ex2.id])).rows[0].status).not.toBe("CANCELLED");
+  });
+});
