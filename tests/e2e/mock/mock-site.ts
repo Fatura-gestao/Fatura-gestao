@@ -166,12 +166,13 @@ document.querySelectorAll('.btn-chevron').forEach(b=>b.onclick=()=>{
       if (!authed(req)) return (res.writeHead(302, { location: "/login" }), res.end());
       if (opt.accountantEmail === null) { res.writeHead(404); return res.end("não existe"); }
       return html(res, `<!doctype html><meta charset=utf-8><title>Dados do contador</title><body>${header}${modalHtml(req)}
-        <label for=cnpj>CNPJ</label><input id=cnpj value="000.000.000-00">
-        <label for=rs>Razao Social</label><input id=rs value="CONTADOR FICTICIO">
-        <label for=tel>Telefone</label><input id=tel value="(00) 0000-0000">
-        <label for=em>Email</label><input id=em value="${opt.accountantEmail}">
-        <label for=crc>CRC</label><input id=crc value="000000">
-        <label for=au>Envio Xml automático</label><input id=au type=checkbox ${opt.autoSend ? "checked" : ""}></body>`);
+        <!-- como no site real (print 05/12/2026): rótulos SEM ligação com os campos, chave em switch -->
+        <div><label>CNPJ</label><input value="000.000.000-00"></div>
+        <div><label>Nome Fantasia</label><input value="CONTADOR FICTICIO"></div>
+        <div><label>Telefone</label><input value="(00) 0000-0000"></div>
+        <div><label>Email</label><input value="${opt.accountantEmail}"></div>
+        <div><label>CRC</label><input value="000000"></div>
+        <div><label>Envio Xml automático</label><div class="switch"><input type=checkbox ${opt.autoSend ? "checked" : ""}></div></div></body>`);
     }
     if (u.pathname === "/api/modal-later") { state.clicks.modalLater++; res.writeHead(200); return res.end(); }
     if (u.pathname === "/api/search") {

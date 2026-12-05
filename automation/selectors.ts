@@ -39,11 +39,14 @@ export const sel = {
   /** Configurações → Dados do contador (`/escritorio`, visto na barra de status do print). */
   accountant: {
     path: "/escritorio",
-    /** Campo que prova que a tela abriu (rótulo exatamente como no print: "Razao Social"). */
-    anchor: (p: Page) => p.getByLabel(/Raz[aã]o Social/i).first(),
-    email: (p: Page) => p.getByLabel("Email", { exact: true }).first(),
+    /** Prova que a tela abriu: rótulos do formulário (no site real os <label> não são ligados aos campos — print 05/12/2026). */
+    anchor: (p: Page) => p.getByText(/^\s*(Raz[aã]o Social|Nome Fantasia|Inscri[cç][aã]o Estadual|CRC)\s*$/i).filter({ visible: true }).first(),
+    email: (p: Page) => p.getByLabel("Email", { exact: true }).or(p.locator("xpath=//*[normalize-space(text())='Email' or normalize-space(text())='E-mail']/following::input[1]")).first(),
     /** Chave "Envio Xml automático": se LIGADA, o sistema do cliente também envia os XMLs ao contador. */
-    autoSend: (p: Page) => p.getByLabel(/Envio Xml autom[aá]tico/i).or(p.locator('label:has-text("Envio Xml") input[type="checkbox"]')).first(),
+    autoSend: (p: Page) => p.getByLabel(/Envio Xml autom[aá]tico/i)
+      .or(p.locator("xpath=//*[starts-with(normalize-space(text()),'Envio Xml')]/following::input[@type='checkbox'][1]")).first(),
+    /** Menu lateral: Configurações → Dados do contador (caso o endereço mude). */
+    menuItem: (p: Page) => p.getByRole("link", { name: /Dados do contador/i }).or(p.getByText(/^\s*Dados do contador\s*$/i)).first(),
   },
   /** Pop-up que cobre a tela após o login (vídeo): "Atenção — Realize o pagamento do plano, faltam N dia(s)…". */
   modal: {

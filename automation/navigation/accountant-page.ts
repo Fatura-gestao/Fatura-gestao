@@ -15,9 +15,13 @@ export async function readAccountantInfo(page: Page, baseUrl: string, timeoutMs:
   });
   if (/\/login(\?|$|#)/.test(page.url())) throw new AutomationError("SESSION_EXPIRED", "Sessão expirada ao abrir Dados do contador");
   await dismissBlockingModals(page, { waitMs: 0 });
-  await sel.accountant.anchor(page).waitFor({ state: "visible", timeout: timeoutMs }).catch(() => {
-    throw new AutomationError("XML_PAGE_NOT_FOUND", 'Tela "Dados do contador" não foi encontrada');
-  });
+  const shown = (ms: number) => sel.accountant.anchor(page).waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
+  if (!(await shown(Math.min(timeoutMs, 10_000)))) {
+    // plano B: pelo menu (Configurações → Dados do contador)
+    if (!(await sel.accountant.menuItem(page).isVisible().catch(() => false))) await sel.menu.settings(page).click({ timeout: 5_000 }).catch(() => {});
+    await sel.accountant.menuItem(page).click({ timeout: 5_000 }).catch(() => {});
+    if (!(await shown(Math.min(timeoutMs, 10_000)))) throw new AutomationError("XML_PAGE_NOT_FOUND", `Tela "Dados do contador" não foi encontrada (URL: ${page.url().replace(/[?#].*$/, "")})`);
+  }
   const emailText = await sel.accountant.email(page).inputValue().catch(() => null);
   const autoSend = await sel.accountant.autoSend(page).isChecked().catch(() => null);
   return { emailText: emailText?.trim() || null, autoSend };
