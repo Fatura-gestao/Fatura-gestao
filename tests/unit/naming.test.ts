@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { artifactFileName } from "@/lib/domain/naming";
+import { artifactFileName, salesReportFileName } from "@/lib/domain/naming";
 import { cnpjFromZipName, parsePlanExpiry, parseTotalSections, parseTruncationBanner, sumTotals } from "@/automation/parsers";
 
 describe("nome final dos arquivos (pedido do usuário)", () => {
   it("Empresa - MM-AAAA - Autorizado|Cancelado", () => {
     expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "APROVADO", ext: "zip" })).toBe("SUPERMERCADO EXEMPLO LTDA - 10-2026 - Autorizado.zip");
-    expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "CANCELADO", ext: "pdf" })).toBe("SUPERMERCADO EXEMPLO LTDA - 10-2026 - Cancelado.pdf");
+    expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "CANCELADO", ext: "pdf" })).toBe("Relatório de arquivos de compras e vendas - SUPERMERCADO EXEMPLO LTDA - 10-2026 - Cancelado.pdf");
     expect(artifactFileName({ company: "X", year: 2026, month: 1, state: "APROVADO", ext: "zip" })).toBe("X - 01-2026 - Autorizado.zip");
   });
   it("partes de ZIP grande", () => {
@@ -43,5 +43,14 @@ describe("parsers dos textos vistos no vídeo", () => {
     expect(cnpjFromZipName("zip-12345678000195.zip")).toBe("12345678000195");
     expect(cnpjFromZipName("xmls.zip")).toBeNull();
     expect(cnpjFromZipName("zip-123.zip")).toBeNull();
+  });
+  it("ZIP cita o tipo de documento; um ZIP por tipo", () => {
+    expect(artifactFileName({ company: "Melo Udia", year: 2026, month: 11, state: "APROVADO", ext: "zip", kinds: ["NFCE"] })).toBe("Melo Udia - 11-2026 - NFCe - Autorizado.zip");
+    expect(artifactFileName({ company: "Melo Udia", year: 2026, month: 11, state: "APROVADO", ext: "zip", kinds: ["COMPRA_FISCAL"] })).toBe("Melo Udia - 11-2026 - Compra fiscal - Autorizado.zip");
+    expect(artifactFileName({ company: "Melo Udia", year: 2026, month: 11, state: "CANCELADO", ext: "zip", kinds: ["NFE"], part: { n: 1, total: 2 } })).toBe("Melo Udia - 11-2026 - NFe - Cancelado (parte 1 de 2).zip");
+  });
+  it("relatório de vendas: nome pedido pelo usuário", () => {
+    expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 11 })).toBe("Relatório de vendas - novembro - 2026 - Melo Udia.pdf");
+    expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 3 })).toBe("Relatório de vendas - março - 2026 - Melo Udia.pdf");
   });
 });

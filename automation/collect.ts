@@ -5,7 +5,7 @@ import { AutomationError, ERROR_CODES, type ErrorCode } from "@/lib/domain/error
 import { redact } from "@/lib/logger/redact";
 import { sanitizeFilename } from "@/lib/storage/paths";
 import { withIsolatedPage } from "./browser/context";
-import { allowedKinds, downloadAll, downloadByType, kindOfSection, type XmlKind } from "./download/download";
+import { allowedKinds, downloadAll, downloadByType, kindOfSection, type KindArchive, type XmlKind } from "./download/download";
 import { generateReportPdf } from "./download/report";
 import { login } from "./login/login";
 import { readAccountantInfo } from "./navigation/accountant-page";
@@ -47,6 +47,10 @@ export type StateResult = {
   archive: FileInfo | null; // o ZIP baixado (será renomeado e enviado)
   report: FileInfo | null; // PDF do relatório
   extraFiles: number;
+  /** Tipos baixados pelos botões por tipo (vazio/ausente = download antigo "todos os arquivos"): vão no nome do ZIP. */
+  kinds?: XmlKind[];
+  /** Um ZIP por tipo baixado (quando a coleta foi por tipo). Sem isso, `archive` é o único ZIP do estado. */
+  byKind?: KindArchive[];
 };
 export type CollectOutput = {
   environment: RemoteEnvironment | null;
@@ -130,11 +134,15 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
       const permitted = allowedKinds(state);
       const usable = outcome.sections.filter((sec) => { const k = kindOfSection(sec.label); return k ? permitted.includes(k) : state === "APROVADO"; });
       const usableTotal = usable.reduce((n, sec) => n + sec.total, 0);
-      if (state === "CANCELADO" && usableTotal === 0) {
-        await emit({ step: `DOWNLOAD_${state}`, status: "SKIPPED", message: "Cancelados sem XML de NFC-e/NF-e: nada a baixar (Compra fiscal e PDF não se aplicam)" });
+      const labels = outcome.sections.map((sec) => `${sec.label}: ${sec.total}`).join("; ") || "(nenhuma)";
+      // Seção de rótulo não reconhecido em CANCELADO: não decide pelo rótulo — tenta os botões por tipo (NFCe/NFe) e só desiste se não existirem.
+      const unknownCancelled = state === "CANCELADO" && usableTotal === 0 && outcome.sections.some((sec) => kindOfSection(sec.label) === null && sec.total > 0);
+      if (state === "CANCELADO" && usableTotal === 0 && !unknownCancelled) {
+        await emit({ step: `DOWNLOAD_${state}`, status: "SKIPPED", message: `Cancelados sem XML de NFC-e/NF-e: nada a baixar (Compra fiscal e PDF não se aplicam). Seções: ${labels}` });
         results.push({ state, found: 0, sections: [], truncated: null, files: [], archive: null, report: null, extraFiles: 0 });
         continue;
       }
+      if (unknownCancelled) notices.push(`Cancelados com seção de rótulo não reconhecido (${labels}): baixados pelos botões por tipo`);
       const dl = await step(`DOWNLOAD_${state}`, "DOWNLOAD_TIMEOUT", async () => {
         let got: Awaited<ReturnType<typeof downloadAll>>;
         let expected = usableTotal;
@@ -145,11 +153,11 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
           const done = new Set<XmlKind>(typed.downloaded);
           const sectionsDone = outcome.sections.filter((sec) => { const k = kindOfSection(sec.label); return k && done.has(k); });
           const skipped = outcome.sections.filter((sec) => !sectionsDone.includes(sec));
-          expected = sectionsDone.reduce((n, sec) => n + sec.total, 0) || usableTotal;
+          expected = sectionsDone.reduce((n, sec) => n + sec.total, 0) || usableTotal || (unknownCancelled ? outcome.total : 0);
           for (const sec of usable.filter((x) => !sectionsDone.includes(x))) notices.push(`Seção "${sec.label}" (${sec.total}) apareceu sem botão de download; não foi baixada`);
           if (skipped.length > 0) keys = []; // a tela lista chaves de tipos que não baixamos: não dá para conferir chave a chave
         } else if (state === "CANCELADO") {
-          throw new AutomationError("DOWNLOAD_FAILED", 'Cancelados: nenhum botão "Baixar Arquivos de XML NFCe/NFe" disponível');
+          throw new AutomationError("DOWNLOAD_FAILED", `Cancelados: nenhum botão "Baixar Arquivos de XML NFCe/NFe" disponível (seções: ${labels})`);
         } else {
           got = await downloadAll(page, { state, destDir: workDir, timeoutMs: t.downloadMs }); // tela antiga: só "Baixar todos os arquivos"
         }
@@ -160,7 +168,7 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
         }
         const rec = reconcile({ expected, keys, filenames: got.files.map((f) => f.filename) });
         if (!rec.ok) throw new AutomationError("RESULT_MISMATCH", rec.reason ?? "Quantidade divergente");
-        return { ...got, cnpj, extra: rec.extra, expected };
+        return { ...got, cnpj, extra: rec.extra, expected, kinds: typed ? [...typed.downloaded] : undefined, byKind: typed?.byKind };
       });
       archiveCnpj = dl.cnpj ?? archiveCnpj;
       // PDF: só em APROVADO (contém NF-e, NFC-e e Compra fiscal) e só se o botão existir. NUNCA em CANCELADO.
@@ -172,7 +180,7 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
           notices.push('Botão "Gerar PDF" não disponível: relatório não gerado');
         }
       }
-      results.push({ state, found: state === "CANCELADO" ? usableTotal : outcome.total, sections: state === "CANCELADO" ? usable : outcome.sections, truncated: outcome.truncated, files: dl.files, archive: dl.archive, report, extraFiles: dl.extra });
+      results.push({ state, found: state === "CANCELADO" ? usableTotal || dl.expected : outcome.total, sections: state === "CANCELADO" ? (usable.length ? usable : outcome.sections) : outcome.sections, truncated: outcome.truncated, files: dl.files, archive: dl.archive, report, extraFiles: dl.extra, kinds: dl.kinds, byKind: dl.byKind });
     }
 
     return {

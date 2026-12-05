@@ -27,7 +27,7 @@ export class SmtpEmailProvider implements EmailProvider {
   async send(msg: MailMessage): Promise<SendResult> {
     try {
       const info = await this.transport.sendMail({
-        from: msg.from, to: msg.to, cc: msg.cc, subject: msg.subject, text: msg.text,
+        from: msg.from, to: msg.to, cc: msg.cc, subject: msg.subject, text: msg.text, html: msg.html,
         attachments: msg.attachments.map((a) => ({ filename: a.filename, path: a.path, contentType: a.contentType })),
       });
       const accepted = (info.accepted as string[]) ?? [];

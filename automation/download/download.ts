@@ -72,7 +72,9 @@ async function revealWholePage(page: Page): Promise<void> {
   }
 }
 
-export type TypedDownload = DownloadResult & { downloaded: XmlKind[]; missing: XmlKind[] };
+/** Um ZIP por tipo de documento (NFCe, NFe, Compra fiscal): cada um é entregue/nomeado separadamente. */
+export type KindArchive = { kind: XmlKind; archive: FileInfo; files: CollectedFile[] };
+export type TypedDownload = DownloadResult & { downloaded: XmlKind[]; missing: XmlKind[]; byKind: KindArchive[] };
 
 /**
  * Baixa, UM A UM, os tipos de XML permitidos para o estado que realmente aparecem na página
@@ -89,6 +91,7 @@ export async function downloadByType(page: Page, input: { state: DocState; destD
   const files: CollectedFile[] = [];
   const taken = new Set<string>();
   const cnpjs = new Set<string>();
+  const perKind = new Map<XmlKind, { collected: Array<{ filename: string; data: Uint8Array }>; files: CollectedFile[] }>();
 
   for (const kind of allowedKinds(input.state)) {
     const button = sel.xml.downloadType(page, kind);
@@ -112,13 +115,19 @@ export async function downloadByType(page: Page, input: { state: DocState; destD
     const cnpj = cnpjFromName(suggested);
     if (cnpj) cnpjs.add(cnpj);
 
+    const mine = { collected: [] as Array<{ filename: string; data: Uint8Array }>, files: [] as CollectedFile[] };
+    perKind.set(kind, mine);
     const extracted = (await materializeDownload(raw, suggested, join(input.destDir, input.state, kind))).filter((f) => f.kind === "XML");
     if (extracted.length === 0) throw new AutomationError("DOWNLOAD_FAILED", `O download de ${kind} não trouxe nenhum XML`);
     for (const f of extracted) {
       const name = uniqueFilename(f.filename, taken);
       taken.add(name);
-      collected.push({ filename: name, data: new Uint8Array(await readFile(f.path)) });
-      files.push({ filename: name, path: f.path, size: f.size, hash: await sha256File(f.path), state: input.state, kind: "XML", accessKey: /\d{44}/.exec(name)?.[0] ?? null });
+      const data = new Uint8Array(await readFile(f.path));
+      const info: CollectedFile = { filename: name, path: f.path, size: f.size, hash: await sha256File(f.path), state: input.state, kind: "XML", accessKey: /\d{44}/.exec(name)?.[0] ?? null };
+      collected.push({ filename: name, data });
+      files.push(info);
+      mine.collected.push({ filename: name, data });
+      mine.files.push(info);
     }
   }
   if (downloaded.length === 0) return null;
@@ -127,7 +136,14 @@ export async function downloadByType(page: Page, input: { state: DocState; destD
   const filename = cnpjs.size === 1 ? `zip-${[...cnpjs][0]}.zip` : `xml-${input.state.toLowerCase()}.zip`;
   const archivePath = join(input.destDir, `_zip_${input.state}_${filename}`);
   await writeFile(archivePath, zipSync(Object.fromEntries(collected.map((c) => [c.filename, c.data]))));
-  return { archive: { path: archivePath, filename, size: (await stat(archivePath)).size, hash: await sha256File(archivePath) }, files, downloaded, missing };
+  const byKind: KindArchive[] = [];
+  for (const kind of downloaded) {
+    const k = perKind.get(kind)!;
+    const p = join(input.destDir, `_zip_${input.state}_${kind}.zip`);
+    await writeFile(p, zipSync(Object.fromEntries(k.collected.map((c) => [c.filename, c.data]))));
+    byKind.push({ kind, archive: { path: p, filename: `zip-${kind.toLowerCase()}.zip`, size: (await stat(p)).size, hash: await sha256File(p) }, files: k.files });
+  }
+  return { archive: { path: archivePath, filename, size: (await stat(archivePath)).size, hash: await sha256File(archivePath) }, files, downloaded, missing, byKind };
 }
 
 const cnpjFromName = (name: string) => /(?:^|[^\d])(\d{14})(?:[^\d]|$)/.exec(name)?.[1] ?? null;

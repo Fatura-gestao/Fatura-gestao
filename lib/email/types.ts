@@ -5,6 +5,8 @@ export type MailMessage = {
   cc?: string[];
   subject: string;
   text: string;
+  /** Versão HTML (negrito etc.). O texto puro segue junto, para clientes de e-mail sem HTML. */
+  html?: string;
   attachments: MailAttachment[];
 };
 export type SendResult = { messageId: string; accepted: string[] };

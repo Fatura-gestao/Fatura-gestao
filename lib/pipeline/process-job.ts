@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Pool } from "pg";
 import { collectXmls, type CollectOutput } from "@/automation/collect";
 import type { CollectedFile, DocState, FileInfo, StepEvent, Timeouts } from "@/automation/types";
+import type { XmlKind as KindName } from "@/automation/download/download";
 import { loadClientRuntime, type ClientRuntime } from "@/lib/clients/repo";
 import type { KeyRing } from "@/lib/crypto/secrets";
 import { AutomationError, classifyError } from "@/lib/domain/errors";
@@ -11,7 +12,7 @@ import { artifactFileName } from "@/lib/domain/naming";
 import { parseRecipients, resolveRecipient } from "@/lib/domain/recipient";
 import { RESUME_STAGE, deriveStatus, errorStageFor, isErrorStage, type Stage } from "@/lib/domain/state-machine";
 import { splitIntoParts } from "@/lib/email/chunking";
-import { renderTemplate, subjectWithPart } from "@/lib/email/template";
+import { renderHtml, renderTemplate, stripBold, subjectWithPart } from "@/lib/email/template";
 import type { EmailProvider } from "@/lib/email/types";
 import { makeLogger, type Logger } from "@/lib/logger/db-logger";
 import { notifyAdmins, panelLink } from "@/lib/notify/alert";
@@ -205,59 +206,84 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
 
   for (const r of collected.results) {
     if (r.found === 0 || !r.archive) continue;
-    const signature = createHash("sha256").update(r.files.map((f) => f.hash).sort().join(",")).digest("hex");
-    const where = [client.id, exec.competency_year, exec.competency_month, r.state, signature] as const;
-    const live = (await pool.query(
-      `select * from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and content_signature=$5 and status in ('READY','SENT')`, [...where])).rows;
-    const wasSent = live.some((a) => a.status === "SENT");
+    // Cada tipo (NFCe, NFe, Compra fiscal) é um ZIP próprio; coleta antiga (sem botões por tipo) = um ZIP só, sem tipo no nome.
+    const units: Array<{ kind?: KindName; archive: FileInfo; files: CollectedFile[] }> = r.byKind?.length
+      ? r.byKind.map((k) => ({ kind: k.kind, archive: k.archive, files: k.files }))
+      : [{ archive: r.archive, files: r.files }];
+    let reportDue = false;
+    for (const u of units) {
+      const signature = createHash("sha256").update(u.files.map((f) => f.hash).sort().join(",")).digest("hex");
+      const where = [client.id, exec.competency_year, exec.competency_month, r.state, signature] as const;
+      const live = (await pool.query(
+        `select * from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and content_signature=$5 and status in ('READY','SENT')`, [...where])).rows;
+      const wasSent = live.some((a) => a.status === "SENT");
 
-    if (wasSent && !exec.force_resend) {
-      // mesmo conteúdo já enviado: registra como DUPLICATE e NÃO reenvia (§15)
-      await insertLedger(pool, exec, client, r.state, r.files, "DUPLICATE");
-      nDup += r.files.length;
-      continue;
-    }
-    if (live.some((a) => a.deleted_at === null && a.storage_path)) {
-      // arquivos ainda guardados: reaproveita (retentativa ou reenvio autorizado) sem baixar/subir de novo
-      if (wasSent) await pool.query(`update artifacts set status='READY', sent_at=null where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and content_signature=$5 and status='SENT' and deleted_at is null`, [...where]);
-      nReuse += r.files.length;
-      continue;
-    }
+      if (wasSent && !exec.force_resend) {
+        // mesmo conteúdo já enviado: registra como DUPLICATE e NÃO reenvia (§15)
+        await insertLedger(pool, exec, client, r.state, u.files, "DUPLICATE");
+        nDup += u.files.length;
+        continue;
+      }
+      if (live.some((a) => a.deleted_at === null && a.storage_path)) {
+        // arquivos ainda guardados: reaproveita (retentativa ou reenvio autorizado) sem baixar/subir de novo
+        if (wasSent) await pool.query(`update artifacts set status='READY', sent_at=null where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and content_signature=$5 and status='SENT' and deleted_at is null`, [...where]);
+        nReuse += u.files.length;
+        continue;
+      }
+      reportDue = true;
 
-    await insertLedger(pool, exec, client, r.state, r.files, "DOWNLOADED");
-    const name = (ext: "zip" | "pdf", part?: { n: number; total: number }) =>
-      artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext, part });
-    const upload = async (file: FileInfo, display: string, kind: "ZIP" | "REPORT_PDF", part: { n: number; total: number }, xmlHashes: string[]) => {
+      await insertLedger(pool, exec, client, r.state, u.files, "DOWNLOADED");
+      const name = (ext: "zip" | "pdf", part?: { n: number; total: number }) =>
+        artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext, part, kinds: u.kind ? [u.kind] : undefined });
+      const upload = async (file: FileInfo, display: string, kind: "ZIP" | "REPORT_PDF", part: { n: number; total: number }, xmlHashes: string[]) => {
+        const storagePath = buildStoragePath({ clientId: client.id, year: exec.competency_year, month: exec.competency_month, executionCode: exec.code, filename: display });
+        try {
+          await storage.put(storagePath, file.path, kind === "ZIP" ? "application/zip" : "application/pdf");
+        } catch (e) {
+          throw new AutomationError("STORAGE_UNAVAILABLE", `Falha ao guardar ${display}: ${(e as Error).message.split("\n")[0]}`, { cause: e });
+        }
+        try {
+          const ins = await pool.query(
+            `insert into artifacts (execution_id, client_id, competency_year, competency_month, document_state, kind, display_name, part_number, part_total,
+                                    xml_count, storage_path, file_size, file_hash, content_signature)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
+            [exec.id, client.id, exec.competency_year, exec.competency_month, r.state, kind, display, part.n, part.total, xmlHashes.length, storagePath, file.size, file.hash, signature]);
+          if (xmlHashes.length) await pool.query("update xml_files set artifact_id=$1 where execution_id=$2 and document_state=$3 and file_hash = any($4::text[]) and artifact_id is null", [ins.rows[0].id, exec.id, r.state, xmlHashes]);
+          nNew++;
+        } catch (e) {
+          if ((e as { code?: string }).code !== "23505") throw e; // corrida: outro processo já registrou o mesmo conteúdo
+        }
+      };
+
+      if (u.archive.size <= zipMax) {
+        await upload(u.archive, name("zip"), "ZIP", { n: 1, total: 1 }, u.files.map((f) => f.hash));
+      } else {
+        // ZIP maior que o limite de e-mail: refaz em partes ("... (parte 1 de N).zip"), cada XML intacto
+        const parts = await repackIntoParts(u.files, { maxBytes: zipMax, outDir: join(workDir, r.state, u.kind ?? "todos"), prefix: "parte" });
+        for (const [i, part] of parts.entries()) {
+          const info: FileInfo = { path: part.path, filename: `parte-${i + 1}.zip`, size: part.size, hash: await sha256File(part.path) };
+          await upload(info, name("zip", { n: i + 1, total: parts.length }), "ZIP", { n: i + 1, total: parts.length }, part.hashes);
+        }
+      }
+    }
+    // PDF do relatório (compras e vendas): uma vez por estado, junto de quando há algum ZIP novo.
+    if (r.report && reportDue) {
+      const display = artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext: "pdf" });
+      const reportHash = await sha256File(r.report.path);
       const storagePath = buildStoragePath({ clientId: client.id, year: exec.competency_year, month: exec.competency_month, executionCode: exec.code, filename: display });
-      try {
-        await storage.put(storagePath, file.path, kind === "ZIP" ? "application/zip" : "application/pdf");
-      } catch (e) {
+      try { await storage.put(storagePath, r.report.path, "application/pdf"); } catch (e) {
         throw new AutomationError("STORAGE_UNAVAILABLE", `Falha ao guardar ${display}: ${(e as Error).message.split("\n")[0]}`, { cause: e });
       }
+      const sig = createHash("sha256").update(r.files.map((f) => f.hash).sort().join(",")).digest("hex");
       try {
-        const ins = await pool.query(
+        await pool.query(
           `insert into artifacts (execution_id, client_id, competency_year, competency_month, document_state, kind, display_name, part_number, part_total,
                                   xml_count, storage_path, file_size, file_hash, content_signature)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
-          [exec.id, client.id, exec.competency_year, exec.competency_month, r.state, kind, display, part.n, part.total, xmlHashes.length, storagePath, file.size, file.hash, signature]);
-        if (xmlHashes.length) await pool.query("update xml_files set artifact_id=$1 where execution_id=$2 and document_state=$3 and file_hash = any($4::text[]) and artifact_id is null", [ins.rows[0].id, exec.id, r.state, xmlHashes]);
+           values ($1,$2,$3,$4,$5,'REPORT_PDF',$6,1,1,0,$7,$8,$9,$10)`,
+          [exec.id, client.id, exec.competency_year, exec.competency_month, r.state, display, storagePath, r.report.size, reportHash, sig]);
         nNew++;
-      } catch (e) {
-        if ((e as { code?: string }).code !== "23505") throw e; // corrida: outro processo já registrou o mesmo conteúdo
-      }
-    };
-
-    if (r.archive.size <= zipMax) {
-      await upload(r.archive, name("zip"), "ZIP", { n: 1, total: 1 }, r.files.map((f) => f.hash));
-    } else {
-      // ZIP maior que o limite de e-mail: refaz em partes ("... (parte 1 de N).zip"), cada XML intacto
-      const parts = await repackIntoParts(r.files, { maxBytes: zipMax, outDir: join(workDir, r.state), prefix: "parte" });
-      for (const [i, part] of parts.entries()) {
-        const info: FileInfo = { path: part.path, filename: `parte-${i + 1}.zip`, size: part.size, hash: await sha256File(part.path) };
-        await upload(info, name("zip", { n: i + 1, total: parts.length }), "ZIP", { n: i + 1, total: parts.length }, part.hashes);
-      }
+      } catch (e) { if ((e as { code?: string }).code !== "23505") throw e; }
     }
-    if (r.report) await upload(r.report, name("pdf"), "REPORT_PDF", { n: 1, total: 1 }, []);
   }
   await log.info("FILES_REGISTERED", `${nNew} arquivo(s) novo(s), ${nReuse} XML(s) reaproveitado(s), ${nDup} XML(s) duplicado(s)`, "PROCESSING", { nNew, nReuse, nDup });
 }
@@ -358,7 +384,7 @@ async function deliver(
   const ids = d.files.map((f) => f.id as string);
   const qty = d.files.reduce((n, f) => n + (f.kind === "ZIP" ? Number(f.xml_count) : 0), 0);
   const [partNo, partTotal] = d.partLabel.split("/").map(Number) as [number, number];
-  const subject = subjectWithPart(renderTemplate(s.emailSubjectTemplate, d.vars(qty, d.partLabel), { singleLine: true }), s.emailSubjectTemplate, d.partLabel, d.totalParts);
+  const subject = subjectWithPart(stripBold(renderTemplate(s.emailSubjectTemplate, d.vars(qty, d.partLabel), { singleLine: true })), s.emailSubjectTemplate, d.partLabel, d.totalParts);
   const extras = d.files.filter((f) => f.kind === "EXTRA").map((f) => String(f.display_name));
   const body = renderTemplate(s.emailBodyTemplate, d.vars(qty, d.partLabel))
     + (d.files.length === 0 || (qty === 0 && extras.length > 0) ? "\n\nNenhum XML foi encontrado no período." : "")
@@ -379,7 +405,7 @@ async function deliver(
   await pool.query("update email_deliveries set status='SENDING', attempts=attempts+1, error_message=null where id=$1", [delivery.id]);
   await log.info("EMAIL_STARTED", `parte ${d.partLabel} → ${d.recipients.to} (${d.files.length} anexo(s))`, "SENDING");
   try {
-    const res = await email.send({ from: deps.emailFrom, to: d.recipients.to, cc: d.recipients.cc, subject, text: body, attachments: d.localFiles });
+    const res = await email.send({ from: deps.emailFrom, to: d.recipients.to, cc: d.recipients.cc, subject, text: stripBold(body), html: renderHtml(body), attachments: d.localFiles });
     const db = await pool.connect();
     try {
       await db.query("begin");

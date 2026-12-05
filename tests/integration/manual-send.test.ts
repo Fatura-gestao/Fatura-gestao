@@ -8,8 +8,8 @@ import { setupPipeline, type Env } from "./helpers/pipeline-env";
 let env: Env | undefined;
 afterEach(async () => { await env?.teardown(); env = undefined; });
 const at = (iso: string) => new Date(iso);
-const ZIP = "Cliente X - 11-2026 - Autorizado.zip";
-const PDF = "Cliente X - 11-2026 - Autorizado.pdf";
+const ZIP = "Cliente X - 11-2026 - NFe - Autorizado.zip";
+const PDF = "Relatório de arquivos de compras e vendas - Cliente X - 11-2026 - Autorizado.pdf";
 
 /** Pedido de envio como o painel faz (a função panel_request_send só cria este job). */
 const requestSend = (e: Env, recipient: string | null = null) =>
@@ -53,7 +53,7 @@ describe("coleta guarda e espera o comando de envio (modo MANUAL)", () => {
     await env.run();
     expect(env.smtp.messages).toHaveLength(1);
     expect(env.smtp.messages[0]!.to).toMatchObject({ text: "contador-real@exemplo.test" });
-    expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
+    expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([ZIP, PDF]);
     expect((await env.one("select status from competencies")).status).toBe("SENT");
     expect((await env.all("select status from artifacts")).map((a) => a.status)).toEqual(["SENT", "SENT"]);
     expect(await env.one("select status, stage from executions")).toEqual({ status: "SUCCESS", stage: "SENT" });
@@ -255,7 +255,7 @@ describe("anexo extra (SPED Fiscal) vai junto no e-mail", () => {
     await env.run();
     expect(env.smtp.messages).toHaveLength(1);
     const att = env.smtp.messages[0]!.attachments;
-    expect(att.map((a) => a.filename).sort()).toEqual([PDF, ZIP, "SPED Fiscal 11-2026.txt"]);
+    expect(att.map((a) => a.filename).sort()).toEqual([ZIP, PDF, "SPED Fiscal 11-2026.txt"]);
     const sped = att.find((a) => a.filename === "SPED Fiscal 11-2026.txt")!;
     expect(sped.contentType).toBe("text/plain");
     expect(Buffer.compare(sped.content, SPED)).toBe(0);

@@ -26,3 +26,11 @@ export function renderTemplate(tpl: string, v: TemplateVars, opts: { singleLine?
 export function subjectWithPart(rendered: string, tpl: string, part: string | undefined, total: number): string {
   return total > 1 && part && !/\{\{\s*parte\s*\}\}/.test(tpl) ? `${rendered} (${part})` : rendered;
 }
+
+/** Negrito no modelo: **texto**. No texto puro os asteriscos saem; no HTML viram <strong>. */
+export const stripBold = (t: string) => t.replace(/\*\*(.+?)\*\*/gs, "$1");
+const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export function renderHtml(t: string): string {
+  const body = escapeHtml(t).replace(/\*\*(.+?)\*\*/gs, "<strong>$1</strong>").replace(/\r?\n/g, "<br>\n");
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222">${body}</div>`;
+}
