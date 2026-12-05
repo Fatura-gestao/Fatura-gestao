@@ -75,6 +75,21 @@ describe("coleta guarda e espera o comando de envio (modo MANUAL)", () => {
     expect(await env.one("select recipient_email, recipient_source from executions")).toEqual({ recipient_email: "outro-contador@exemplo.test", recipient_source: "MANUAL" });
   });
 
+  it("envio com VÁRIOS e-mails: o 1º vai em Para e os demais em cópia; os adicionais do cadastro NÃO entram (teste não vaza)", async () => {
+    env = await setupPipeline({ sendMode: "MANUAL" });
+    await env.pool.query("update clients set extra_emails = '{contador-real@exemplo.test}' where id=$1", [env.clientId]);
+    await env.enqueue();
+    await env.run();
+    await requestSend(env, "eu@exemplo.test, segundo@exemplo.test; terceiro@exemplo.test");
+    await env.run();
+    expect(env.smtp.messages).toHaveLength(1);
+    const m = env.smtp.messages[0]!;
+    expect(m.to).toMatchObject({ text: "eu@exemplo.test" });
+    expect(m.cc).toMatchObject({ text: "segundo@exemplo.test, terceiro@exemplo.test" });
+    expect(JSON.stringify(m.cc)).not.toContain("contador-real");
+    expect(await env.one("select recipient_email, additional_recipients from executions e join email_deliveries d on d.execution_id = e.id")).toEqual({ recipient_email: "eu@exemplo.test", additional_recipients: ["segundo@exemplo.test", "terceiro@exemplo.test"] });
+  });
+
   it("mês sem XML: coleta com sucesso, nada a enviar (EMPTY) e sem e-mail", async () => {
     env = await setupPipeline({ sendMode: "MANUAL", mock: { files: { APROVADO: [], CANCELADO: [] } } });
     await env.enqueue();
@@ -191,8 +206,12 @@ describe("painel: pedidos de envio (permissões e fila)", () => {
     await expect(as(VIEWER, (q) => q("select panel_request_send_all()"))).rejects.toThrow(/FORBIDDEN/);
     await expect(as(ADMIN, (q) => q("select panel_request_send($1,2026,11,'sem-arroba')", [env!.clientId]))).rejects.toThrow(/INVALID_RECIPIENT/);
 
-    await as(ADMIN, (q) => q("select panel_request_send($1,2026,11,'  Contador@Exemplo.Test ')", [env!.clientId]));
-    expect((await env.one("select payload from jobs where type='SEND_EMAIL'")).payload).toMatchObject({ year: 2026, month: 11, recipient: "contador@exemplo.test" });
+    await expect(as(ADMIN, (q) => q("select panel_request_send($1,2026,11,'ok@exemplo.test, lixo')", [env!.clientId]))).rejects.toThrow(/INVALID_RECIPIENT/);
+    const many = Array.from({ length: 11 }, (_, i) => `u${i}@exemplo.test`).join(",");
+    await expect(as(ADMIN, (q) => q("select panel_request_send($1,2026,11,$2)", [env!.clientId, many]))).rejects.toThrow(/INVALID_RECIPIENT/);
+
+    await as(ADMIN, (q) => q("select panel_request_send($1,2026,11,'  Contador@Exemplo.Test ; Outro@Exemplo.Test, contador@exemplo.test ')", [env!.clientId]));
+    expect((await env.one("select payload from jobs where type='SEND_EMAIL'")).payload).toMatchObject({ year: 2026, month: 11, recipient: "contador@exemplo.test, outro@exemplo.test" });
     await expect(as(ADMIN, (q) => q("select panel_request_send($1,2026,11,null)", [env!.clientId]))).rejects.toThrow(/DUPLICATE_ACTIVE_EXECUTION/);
     expect((await as(ADMIN, (q) => q("select panel_request_send_all() n"))).rows[0].n).toBe(0); // já está na fila
     expect((await as(VIEWER, (q) => q("select panel_pending_sends() p"))).rows[0].p[0].send_queued).toBe(true);

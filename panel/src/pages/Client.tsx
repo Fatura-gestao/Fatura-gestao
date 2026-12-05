@@ -140,7 +140,7 @@ function DataForm({ d, reload }: { d: ClientDetail; reload: () => void }) {
         <label>CNPJ<input disabled={!admin} value={f.cnpj} onChange={set("cnpj")} /></label>
         <label>Endereço do sistema<input disabled={!admin} value={f.system_url} onChange={set("system_url")} /></label>
         <label>E-mail da contabilidade (cadastrado)<input disabled={!admin} type="email" value={f.accounting_email} onChange={set("accounting_email")} /></label>
-        <label>E-mails adicionais (cópia)<input disabled={!admin} value={f.extra_emails} onChange={set("extra_emails")} /></label>
+        <label>Outros e-mails que também recebem (cópia; separe por vírgula)<input disabled={!admin} value={f.extra_emails} onChange={set("extra_emails")} /></label>
         <label>Origem do e-mail de envio
           <select disabled={!admin} value={f.recipient_source} onChange={set("recipient_source")}>
             <option value="REMOTE_PREFERRED">Ler do sistema do cliente (e cair no cadastrado)</option>

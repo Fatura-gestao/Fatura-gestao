@@ -49,6 +49,25 @@ describe("Envios: arquivos coletados aguardando o comando", () => {
     expect(api.requestSend).toHaveBeenCalledWith("c-b", 2026, 11, "contador@novo.test");
   });
 
+  it("'Outro e-mail…' aceita vários e-mails (vírgula): botão mostra a quantidade; repetido/inválido bloqueia", async () => {
+    const api = makeFakeApi("admin");
+    const u = userEvent.setup();
+    show(api);
+    const b = (await screen.findByText("Oficina Teste")).closest("tr")!;
+    await u.click(within(b).getByRole("button", { name: "Outro e-mail…" }));
+    const input = within(b).getByLabelText(/E-mail de destino para Oficina Teste/);
+    await u.clear(input);
+    await u.type(input, "a@x.test, b@x.test; c@x.test");
+    const send = within(b).getByRole("button", { name: "Enviar para estes 3 e-mails" });
+    expect(send).toBeEnabled();
+    await u.click(send);
+    expect(api.requestSend).toHaveBeenCalledWith("c-b", 2026, 11, "a@x.test, b@x.test, c@x.test");
+    await u.clear(input);
+    await u.type(input, "a@x.test, lixo");
+    expect(within(b).getByText(/e-mail inválido ou repetido/)).toBeInTheDocument();
+    expect(within(b).getByRole("button", { name: "Enviar para este e-mail" })).toBeDisabled();
+  });
+
   it("'Enviar todos' pede confirmação e envia tudo; se o administrador cancelar, não envia", async () => {
     const api = makeFakeApi("admin");
     const u = userEvent.setup();

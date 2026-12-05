@@ -291,11 +291,13 @@ async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any,
     return;
   }
   // Quem recebe: o e-mail lido em "Dados do contador" (padrão) ou o cadastrado no painel. Sem nenhum ⇒ erro claro (não retenta).
-  const override = overrideTo ? parseRecipients(overrideTo)[0] : undefined;
-  const rec = override
-    ? { to: override, cc: parseRecipients(client.extraEmails.join(";")).filter((e) => e !== override), source: "MANUAL" as const, differsFromRegistered: false }
+  // Destinatários informados no painel ("Outro e-mail…"): o 1º vai em Para, os demais em cópia. Substituem TODOS os da configuração
+  // (inclusive os adicionais do cadastro) — assim um teste para o seu e-mail nunca vaza para o contador real.
+  const override = overrideTo ? parseRecipients(overrideTo) : [];
+  const rec = override.length > 0
+    ? { to: override[0]!, cc: override.slice(1), source: "MANUAL" as const, differsFromRegistered: false }
     : resolveRecipient({ policy: client.recipientSource, remote: client.remoteAccountantEmail, registered: client.accountingEmail, extraCc: client.extraEmails });
-  if (override) await log.info("RECIPIENT_OVERRIDE", `envio com destinatário informado no painel: ${override}`, "SENDING");
+  if (override.length > 0) await log.info("RECIPIENT_OVERRIDE", `envio com destinatário(s) informado(s) no painel: ${override.join(", ")}`, "SENDING");
   const recipients = { to: rec.to, cc: rec.cc };
   await pool.query("update executions set recipient_email=$2, recipient_source=$3 where id=$1", [exec.id, rec.to, rec.source]);
   if (rec.differsFromRegistered) await log.warn("RECIPIENT_DIFFERS", `e-mail do sistema do cliente (${rec.to}) é diferente do cadastrado no painel (${client.accountingEmail}); usando o do sistema`, "SENDING");

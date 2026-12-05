@@ -14,7 +14,7 @@ describe("migrations", () => {
   it("são idempotentes e protegidas contra edição", async () => {
     expect(await migrate(db.url, () => {})).toEqual([]);
     const { rows } = await pool.query("select count(*)::int n from schema_migrations");
-    expect(rows[0].n).toBe(10);
+    expect(rows[0].n).toBe(11);
   });
   it("mensagem padrão do e-mail (0010): assunto e corpo com mês por extenso", async () => {
     const id = await insertClient(pool);

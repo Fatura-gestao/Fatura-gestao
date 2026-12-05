@@ -8,20 +8,23 @@ import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
 import { fmtBytes, fmtCnpj, fmtDateTime } from "../format";
 
 /** Quem vai receber, do mesmo jeito que o worker decide (e-mail lido do sistema do cliente ou o cadastrado). */
-function recipientOf(p: PendingSend): { to: string | null; note: string } {
+function recipientOf(p: PendingSend): { to: string | null; cc: string[]; note: string } {
   try {
     const r = resolveRecipient({ policy: p.recipient_source, remote: p.remote_accountant_email, registered: p.accounting_email, extraCc: p.extra_emails });
-    return { to: r.to, note: r.source === "REMOTE" ? "lido no sistema do cliente" : "cadastrado no painel" };
+    return { to: r.to, cc: r.cc, note: r.source === "REMOTE" ? "lido no sistema do cliente" : "cadastrado no painel" };
   } catch {
-    return { to: null, note: "sem e-mail — informe um para enviar" };
+    return { to: null, cc: [], note: "sem e-mail — informe um para enviar" };
   }
 }
 
 function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; onSend: (p: PendingSend, other?: string) => void; onAttach: (p: PendingSend, files: File[]) => void; onRemove: (p: PendingSend, id: string) => void; busy: boolean; admin: boolean }) {
   const r = recipientOf(p);
   const [other, setOther] = useState(false);
-  const [email, setEmail] = useState(r.to ?? "");
-  const valid = parseRecipients(email).length > 0;
+  const [email, setEmail] = useState(r.to ? [r.to, ...r.cc].join(", ") : "");
+  const list = parseRecipients(email);
+  const tokens = email.split(/[;,\s]+/).filter(Boolean);
+  const valid = list.length > 0 && list.length <= 10 && tokens.length === list.length; // todos válidos, sem repetir
+  const bad = tokens.length > 0 && !valid;
   return (
     <tr>
       <td><Link to={`/clientes/${p.client_id}`}>{p.client_name}</Link><br /><small className="muted">{fmtCnpj(p.cnpj)}</small></td>
@@ -40,7 +43,7 @@ function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; o
           </label>
         )}
       </td>
-      <td>{r.to ?? <em>—</em>}<br /><small className="muted">{r.note}</small>
+      <td>{r.to ?? <em>—</em>}{r.cc.length > 0 && <><br /><small>Cópia: {r.cc.join(", ")}</small></>}<br /><small className="muted">{r.note}</small>
         {p.last_send_error && <div role="alert" className="msg err">Último envio falhou: {p.last_send_error}</div>}</td>
       <td>
         {p.send_queued ? <span className="badge st-RUNNING">Na fila de envio…</span> : admin ? (
@@ -49,8 +52,9 @@ function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; o
             <button className="secondary" disabled={busy} onClick={() => setOther((o) => !o)}>{other ? "Fechar" : "Outro e-mail…"}</button>
             {other && (
               <div className="inline-form">
-                <input aria-label={`E-mail de destino para ${p.client_name}`} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contador@exemplo.com.br" />
-                <button disabled={busy || !valid} onClick={() => onSend(p, email)}>Enviar para este e-mail</button>
+                <input aria-label={`E-mail de destino para ${p.client_name}`} type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contador@exemplo.com.br, outro@exemplo.com.br" />
+                <button disabled={busy || !valid} onClick={() => onSend(p, list.join(", "))}>{list.length > 1 ? `Enviar para estes ${list.length} e-mails` : "Enviar para este e-mail"}</button>
+                <small className={bad ? "msg err" : "muted"}>{bad ? "Há e-mail inválido ou repetido (máx. 10)." : "Vários e-mails: separe por vírgula. O 1º recebe e os demais vão em cópia. Vale só para este envio."}</small>
               </div>
             )}
           </>
