@@ -54,3 +54,12 @@ describe("parsers dos textos vistos no vídeo", () => {
     expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 3 })).toBe("Relatório de vendas - março - 2026 - Melo Udia.pdf");
   });
 });
+
+import { buildStoragePath } from "@/lib/storage/paths";
+describe("caminho no Storage", () => {
+  it("só ASCII (o Storage recusa acentos), nome real preservado em display_name", () => {
+    const p = buildStoragePath({ clientId: "29db76d5-c2ed-4fee-98fd-2ff6ddc2037b", year: 2026, month: 11, executionCode: "EXEC-2026-000019", filename: "Relatório de arquivos de compras e vendas - Melo Udia - 11-2026 - Autorizado.pdf" });
+    expect(p).toBe("29db76d5-c2ed-4fee-98fd-2ff6ddc2037b/2026/11/EXEC-2026-000019/Relatorio de arquivos de compras e vendas - Melo Udia - 11-2026 - Autorizado.pdf");
+    expect(/^[\x20-\x7e]+$/.test(p)).toBe(true);
+  });
+});

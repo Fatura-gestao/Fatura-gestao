@@ -32,6 +32,12 @@ export function uniqueFilename(name: string, taken: Set<string>): string {
   }
 }
 
+/** O Storage rejeita chaves com acento ("Invalid key"): no caminho vai só ASCII; o nome de verdade fica em artifacts.display_name. */
+export function storageSafeName(name: string): string {
+  const ascii = sanitizeFilename(name).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9 ._()+,&=@-]/g, "_");
+  return ascii.replace(/^\.+/, "") || "arquivo";
+}
+
 export function buildStoragePath(p: {
   clientId: string;
   year: number;
@@ -43,7 +49,7 @@ export function buildStoragePath(p: {
   if (!CODE_RE.test(p.executionCode)) throw new Error("executionCode inválido");
   if (!Number.isInteger(p.year) || p.year < 1900 || p.year > 2200) throw new Error("ano inválido");
   if (!Number.isInteger(p.month) || p.month < 1 || p.month > 12) throw new Error("mês inválido");
-  return [p.clientId, String(p.year), String(p.month).padStart(2, "0"), p.executionCode, sanitizeFilename(p.filename)].join("/");
+  return [p.clientId, String(p.year), String(p.month).padStart(2, "0"), p.executionCode, storageSafeName(p.filename)].join("/");
 }
 
 export function formatExecutionCode(year: number, seq: number): string {
