@@ -29,7 +29,7 @@ function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; o
     <tr>
       <td><Link to={`/clientes/${p.client_id}`}>{p.client_name}</Link><br /><small className="muted">{fmtCnpj(p.cnpj)}</small></td>
       <td>{formatCompetency({ year: p.year, month: p.month })}</td>
-      <td>{p.xml_count} XML · {p.zip_count} ZIP{p.pdf_count ? ` + ${p.pdf_count} PDF` : ""}<br /><small className="muted">{fmtBytes(Number(p.total_bytes))} · coletado {fmtDateTime(p.collected_at)}</small></td>
+      <td>{p.xml_count} XML · {p.zip_count} ZIP{p.pdf_count ? ` + ${p.pdf_count} relatório${p.pdf_count > 1 ? "s" : ""}` : ""}<br /><small className="muted">{fmtBytes(Number(p.total_bytes))} · coletado {fmtDateTime(p.collected_at)}</small></td>
       <td>
         {p.extras.length === 0 && <small className="muted">nenhum</small>}
         {p.extras.map((x) => (

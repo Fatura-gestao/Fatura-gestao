@@ -106,7 +106,7 @@ function ArtifactLine({ a }: { a: ArtifactRow }) {
   const gone = !!a.deleted_at || !a.storage_path;
   return (
     <tr>
-      <td>{a.display_name}</td><td>{a.kind === "ZIP" ? "ZIP de XMLs" : a.kind === "EXTRA" ? "Anexo extra" : "Relatório PDF"}{a.document_state ? ` · ${STATE_PT[a.document_state]}` : ""}</td><td>{a.kind === "ZIP" ? a.xml_count : "—"}</td><td>{fmtBytes(a.file_size)}</td>
+      <td>{a.display_name}</td><td>{a.kind === "ZIP" ? "ZIP de XMLs" : a.kind === "EXTRA" ? "Anexo extra" : /\.xlsx?$/i.test(a.display_name) ? "Relatório Excel" : "Relatório PDF"}{a.document_state ? ` · ${STATE_PT[a.document_state]}` : ""}</td><td>{a.kind === "ZIP" ? a.xml_count : "—"}</td><td>{fmtBytes(a.file_size)}</td>
       <td>{gone ? "Arquivo excluído (retenção) — histórico mantido" : a.status === "SENT" ? "Enviado" : "Guardado, aguardando envio"}</td>
       <td>{!gone && <button className="secondary" disabled={act.busy} onClick={() => act.run(async () => { window.open(await api.downloadUrl(a), "_blank", "noopener"); }, "Download iniciado.")}>Baixar</button>}{act.banner}</td>
     </tr>

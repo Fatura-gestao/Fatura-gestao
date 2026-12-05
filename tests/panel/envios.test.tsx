@@ -16,7 +16,7 @@ describe("Envios: arquivos coletados aguardando o comando", () => {
   it("lista cada cliente com arquivos e o destinatário correto (do sistema do cliente ou o cadastrado); sem e-mail pede um", async () => {
     show(makeFakeApi("admin"));
     const a = (await screen.findByText("Supermercado Exemplo")).closest("tr")!;
-    expect(within(a).getByText(/120 XML · 2 ZIP \+ 2 PDF/)).toBeInTheDocument();
+    expect(within(a).getByText(/120 XML · 2 ZIP \+ 2 relatórios/)).toBeInTheDocument();
     expect(within(a).getByText("do-sistema@contab.test")).toBeInTheDocument();
     expect(within(a).getByText(/lido no sistema do cliente/)).toBeInTheDocument();
     const b = screen.getByText("Oficina Teste").closest("tr")!;
