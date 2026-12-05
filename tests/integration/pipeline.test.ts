@@ -9,8 +9,8 @@ import { setupPipeline, type Env } from "./helpers/pipeline-env";
 let env: Env | undefined;
 afterEach(async () => { await env?.teardown(); env = undefined; });
 const DAY = 86_400_000;
-const ZIP = "Cliente X - 11-2026 - NFe - Autorizado.zip";
-const PDF = "Relatório de arquivos de compras e vendas - Cliente X - 11-2026 - Autorizado.pdf";
+const ZIP = "XML- NFe - Novembro - 2026 - CLIENTE X - Autorizadas.zip";
+const PDF = "Relatório de XMLs - Vendas e Compras - Novembro - 2026.pdf";
 const xmlsIn = (att: { content: Buffer }) => Object.keys(unzipSync(new Uint8Array(att.content))).filter((n) => n.endsWith(".xml"));
 
 describe("MVP §82: cadastrar → executar → login → baixar → guardar → enviar → registrar", () => {
@@ -45,7 +45,7 @@ describe("MVP §82: cadastrar → executar → login → baixar → guardar → 
     expect(m.to).toMatchObject({ text: "contab-x@exemplo.test" });
     expect(m.text).toContain("referentes ao mês de Novembro de 2026, conforme solicitado.");
     expect(m.text).toContain("Atenciosamente");
-    expect(m.attachments.map((a) => a.filename).sort()).toEqual([ZIP, PDF]);
+    expect(m.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
     // o ZIP que CHEGA no e-mail tem os 5 XMLs; o PDF é PDF
     expect(xmlsIn(m.attachments.find((a) => a.filename === ZIP)!)).toHaveLength(5);
     expect(m.attachments.find((a) => a.filename === PDF)!.content.subarray(0, 5).toString("latin1")).toBe("%PDF-");
@@ -65,16 +65,16 @@ describe("MVP §82: cadastrar → executar → login → baixar → guardar → 
     expect(existsSync(`${env.base}/work/${e.code}`)).toBe(false); // temporários limpos
   });
 
-  it("cada tipo de documento (NFCe, NFe, Compra fiscal) vai num ZIP próprio, com o tipo no nome; PDF único 'compras e vendas'", async () => {
-    env = await setupPipeline({ mock: { files: { APROVADO: keys(1, 5), CANCELADO: [] }, sections: { APROVADO: { NFCe: keys(1, 2), NFe: keys(10, 2), "Compra fiscal": keys(20, 1) } } } });
+  it("cada tipo de documento (NFCe, NFe, NFSe, Compras) vai num ZIP próprio, com o tipo no nome; PDF único", async () => {
+    env = await setupPipeline({ mock: { files: { APROVADO: keys(1, 5), CANCELADO: [] }, sections: { APROVADO: { NFCe: keys(1, 2), NFe: keys(10, 2), NFSe: keys(30, 1), "Compra fiscal": keys(20, 1) } } } });
     await env.enqueue();
     await env.run();
     const names = env.smtp.messages[0]!.attachments.map((a) => a.filename).sort();
     expect(names).toEqual([
-      "Cliente X - 11-2026 - Compra fiscal - Autorizado.zip", "Cliente X - 11-2026 - NFCe - Autorizado.zip", "Cliente X - 11-2026 - NFe - Autorizado.zip",
-      "Relatório de arquivos de compras e vendas - Cliente X - 11-2026 - Autorizado.pdf"]);
-    expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename?.includes("NFCe"))!)).toHaveLength(2);
-    expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename?.includes("Compra fiscal"))!)).toHaveLength(1);
+      "Relatório de XMLs - Vendas e Compras - Novembro - 2026.pdf", "XML- Compras - Novembro - 2026 - CLIENTE X.zip",
+      "XML- NFCe - Novembro - 2026 - CLIENTE X - Autorizadas.zip", "XML- NFSe - Novembro - 2026 - CLIENTE X - Autorizadas.zip", "XML- NFe - Novembro - 2026 - CLIENTE X - Autorizadas.zip"]);
+    expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename?.startsWith("XML- NFCe"))!)).toHaveLength(2);
+    expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename?.startsWith("XML- Compras"))!)).toHaveLength(1);
   });
 
   it("estado CANCELADO também é coletado: 3 anexos (Autorizado ZIP+PDF, Cancelado só ZIP — nunca PDF de cancelados) num e-mail", async () => {
@@ -84,8 +84,8 @@ describe("MVP §82: cadastrar → executar → login → baixar → guardar → 
     expect((await env.one("select sent_files from executions")).sent_files).toBe(5);
     expect(env.smtp.messages).toHaveLength(1);
     expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([
-      "Cliente X - 11-2026 - NFe - Autorizado.zip", "Cliente X - 11-2026 - NFe - Cancelado.zip", "Relatório de arquivos de compras e vendas - Cliente X - 11-2026 - Autorizado.pdf"]);
-    expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename === "Cliente X - 11-2026 - NFe - Cancelado.zip")!)).toHaveLength(3);
+      "Relatório de XMLs - Vendas e Compras - Novembro - 2026.pdf", "XML- NFe - Novembro - 2026 - CLIENTE X - Autorizadas.zip", "XML- NFe - Novembro - 2026 - CLIENTE X - Canceladas.zip"]);
+    expect(xmlsIn(env.smtp.messages[0]!.attachments.find((a) => a.filename === "XML- NFe - Novembro - 2026 - CLIENTE X - Canceladas.zip")!)).toHaveLength(3);
     expect(await env.all("select document_state, count(*)::int n from xml_files group by 1 order by 1")).toEqual([{ document_state: "APROVADO", n: 2 }, { document_state: "CANCELADO", n: 3 }]);
   });
 
@@ -224,7 +224,7 @@ describe("retentativa (§21, §52, §70)", () => {
     expect((await env.one("select status from executions where id=$1", [first.id])).status).toBe("FAILED"); // histórico preservado
     expect(Object.values(env.site.clicks.typed)).toEqual([1]);
     expect(env.smtp.messages).toHaveLength(1);
-    expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([ZIP, PDF]);
+    expect(env.smtp.messages[0]!.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
   });
 
   it("senha errada: ERRO_LOGIN, SEM retentativa (evita bloquear a conta), com screenshot", async () => {
@@ -326,7 +326,7 @@ describe("anexos grandes (§19)", () => {
     const zips = await env.all("select display_name, part_number, part_total, xml_count from artifacts where kind='ZIP' order by part_number");
     expect(zips.length).toBeGreaterThan(1);
     const n = zips.length;
-    expect(zips.map((z) => z.display_name)).toEqual(zips.map((_, i) => `Cliente X - 11-2026 - NFe - Autorizado (parte ${i + 1} de ${n}).zip`));
+    expect(zips.map((z) => z.display_name)).toEqual(zips.map((_, i) => `XML- NFe - Novembro - 2026 - CLIENTE X - Autorizadas (parte ${i + 1} de ${n}).zip`));
     expect(zips.every((z) => z.part_total === n)).toBe(true);
     expect(zips.reduce((s, z) => s + z.xml_count, 0)).toBe(5);
 
@@ -364,7 +364,7 @@ describe("cleanup / retenção (§16, §17, §71)", () => {
     // histórico continua: arquivos (metadados), XMLs, envio, execução
     const arts = await env.all("select status, deleted_at, storage_path, file_hash, display_name from artifacts");
     expect(arts).toHaveLength(2);
-    expect(arts.every((a) => a.status === "SENT" && a.deleted_at && a.storage_path === null && a.file_hash.length === 64 && a.display_name.includes("Cliente X"))).toBe(true);
+    expect(arts.every((a) => a.status === "SENT" && a.deleted_at && a.storage_path === null && a.file_hash.length === 64 && (a.display_name.includes("CLIENTE X") || a.display_name.startsWith("Relatório")))).toBe(true);
     expect((await env.one("select count(*)::int n from xml_files where status='SENT'")).n).toBe(5);
     expect((await env.one("select count(*)::int n from email_deliveries where status='SENT'")).n).toBe(1);
     expect(await env.one("select status, stage, sent_files from executions where id=$1", [e.id])).toEqual({ status: "SUCCESS", stage: "DELETED", sent_files: 5 });

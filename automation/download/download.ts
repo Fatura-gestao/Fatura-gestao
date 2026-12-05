@@ -47,15 +47,16 @@ export async function downloadAll(page: Page, input: { state: DocState; destDir:
 
 // ───────────────────────── download por tipo de documento ─────────────────────────
 
-export const XML_KINDS = ["NFCE", "NFE", "COMPRA_FISCAL"] as const;
+export const XML_KINDS = ["NFCE", "NFE", "NFSE", "COMPRA_FISCAL"] as const;
 export type XmlKind = (typeof XML_KINDS)[number];
 
 /** O que pode ser baixado em cada estado: APROVADO = NFC-e, NF-e e Compra fiscal; CANCELADO = só NFC-e e NF-e (nunca Compra fiscal). */
-export const allowedKinds = (state: DocState): readonly XmlKind[] => (state === "CANCELADO" ? ["NFCE", "NFE"] : XML_KINDS);
+export const allowedKinds = (state: DocState): readonly XmlKind[] => (state === "CANCELADO" ? ["NFCE", "NFE", "NFSE"] : XML_KINDS);
 
 /** "NFCe" | "NFe" | "Compra fiscal" (rótulo de "Total de arquivos de …") → tipo. */
 export function kindOfSection(label: string): XmlKind | null {
   if (/nfc-?e/i.test(label)) return "NFCE";
+  if (/nfs-?e/i.test(label)) return "NFSE";
   if (/\bnf-?e\b/i.test(label)) return "NFE";
   if (/compra/i.test(label)) return "COMPRA_FISCAL";
   return null;

@@ -4,27 +4,32 @@ import type { DocState } from "@/automation/types";
 export const STATE_LABEL: Record<DocState, string> = { APROVADO: "Autorizado", CANCELADO: "Cancelado" };
 
 /**
- * Nome final dos arquivos entregues (pedido do usuário):
- *   "<Empresa> - <MM-AAAA> - Autorizado|Cancelado"   (+ ".zip" / ".pdf")
- * Ex.: "SUPERMERCADO EXEMPLO LTDA - 10-2026 - Autorizado.zip"
- * Barra "/" não pode existir em nome de arquivo, por isso o mês é MM-AAAA.
- * ZIP dividido por tamanho ganha " (parte 1 de 3)".
+ * Nome final dos arquivos entregues (padrão definido pelo usuário):
+ *   ZIP:  "XML- <Tipo> - <Mês> - <AAAA> - <EMPRESA> - Autorizadas|Canceladas.zip"
+ *         ex.: "XML- NFCe - Novembro - 2026 - MELO UDIA - Autorizadas.zip"
+ *         Compras (Compra fiscal) não leva estado: "XML- Compras - Novembro - 2026 - MELO UDIA.zip"
+ *   PDF:  "Relatório de XMLs - Vendas e Compras - Novembro - 2026.pdf"
+ * ZIP dividido por tamanho ganha " (parte 1 de 3)" antes da extensão.
  */
-export const KIND_LABEL = { NFCE: "NFCe", NFE: "NFe", COMPRA_FISCAL: "Compra fiscal" } as const;
+export const KIND_LABEL = { NFCE: "NFCe", NFE: "NFe", NFSE: "NFSe", COMPRA_FISCAL: "Compras" } as const;
+const STATE_PLURAL: Record<DocState, string> = { APROVADO: "Autorizadas", CANCELADO: "Canceladas" };
+const MES_TITULO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 export function artifactFileName(p: {
   company: string; year: number; month: number; state: DocState; ext: "zip" | "pdf"; part?: { n: number; total: number };
-  /** Tipos de documento dentro do ZIP ("NFCe", "NFe + Compra fiscal"…). Sem isso o nome não cita o tipo (coleta antiga). */
+  /** Tipo de documento do ZIP (um ZIP por tipo). Sem isso (coleta antiga, "todos os arquivos") o nome não cita o tipo. */
   kinds?: readonly (keyof typeof KIND_LABEL)[];
 }): string {
   if (!Number.isInteger(p.month) || p.month < 1 || p.month > 12) throw new RangeError(`Mês inválido: ${p.month}`);
-  const company = cleanCompany(p.company);
-  const mm = String(p.month).padStart(2, "0");
+  const company = cleanCompany(p.company).toLocaleUpperCase("pt-BR");
+  const mes = MES_TITULO[p.month - 1];
   const part = p.part && p.part.total > 1 ? ` (parte ${p.part.n} de ${p.part.total})` : "";
-  const kinds = p.kinds && p.kinds.length > 0 && p.ext === "zip" ? ` - ${p.kinds.map((k) => KIND_LABEL[k]).join(" + ")}` : "";
-  // PDF do site ("Gerar PDF → Relatório de XMLs": compras e vendas) se identifica como relatório; ZIP traz o tipo (NFCe/NFe/Compra fiscal)
-  if (p.ext === "pdf") return `Relatório de arquivos de compras e vendas - ${company} - ${mm}-${p.year} - ${STATE_LABEL[p.state]}${part}.pdf`;
-  return `${company} - ${mm}-${p.year}${kinds} - ${STATE_LABEL[p.state]}${part}.${p.ext}`;
+  if (p.ext === "pdf") return `Relatório de XMLs - Vendas e Compras - ${mes} - ${p.year}${p.state === "CANCELADO" ? " - Canceladas" : ""}${part}.pdf`;
+  const kinds = p.kinds ?? [];
+  const tipo = kinds.length > 0 ? ` ${kinds.map((k) => KIND_LABEL[k]).join(" + ")} -` : "";
+  const onlyCompras = kinds.length > 0 && kinds.every((k) => k === "COMPRA_FISCAL");
+  const estado = onlyCompras && p.state === "APROVADO" ? "" : ` - ${STATE_PLURAL[p.state]}`;
+  return `XML-${tipo} ${mes} - ${p.year} - ${company}${estado}${part}.zip`;
 }
 
 const MES_NOME = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];

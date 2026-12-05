@@ -2,22 +2,33 @@ import { describe, expect, it } from "vitest";
 import { artifactFileName, salesReportFileName } from "@/lib/domain/naming";
 import { cnpjFromZipName, parsePlanExpiry, parseTotalSections, parseTruncationBanner, sumTotals } from "@/automation/parsers";
 
-describe("nome final dos arquivos (pedido do usuário)", () => {
-  it("Empresa - MM-AAAA - Autorizado|Cancelado", () => {
-    expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "APROVADO", ext: "zip" })).toBe("SUPERMERCADO EXEMPLO LTDA - 10-2026 - Autorizado.zip");
-    expect(artifactFileName({ company: "SUPERMERCADO EXEMPLO LTDA", year: 2026, month: 10, state: "CANCELADO", ext: "pdf" })).toBe("Relatório de arquivos de compras e vendas - SUPERMERCADO EXEMPLO LTDA - 10-2026 - Cancelado.pdf");
-    expect(artifactFileName({ company: "X", year: 2026, month: 1, state: "APROVADO", ext: "zip" })).toBe("X - 01-2026 - Autorizado.zip");
+describe("nome final dos arquivos (padrão do usuário)", () => {
+  const base = { company: "Melo Udia", year: 2026, month: 11 } as const;
+  it("um ZIP por tipo: XML- <Tipo> - <Mês> - <Ano> - <EMPRESA> - Autorizadas|Canceladas", () => {
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip", kinds: ["NFCE"] })).toBe("XML- NFCe - Novembro - 2026 - MELO UDIA - Autorizadas.zip");
+    expect(artifactFileName({ ...base, state: "CANCELADO", ext: "zip", kinds: ["NFCE"] })).toBe("XML- NFCe - Novembro - 2026 - MELO UDIA - Canceladas.zip");
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip", kinds: ["NFE"] })).toBe("XML- NFe - Novembro - 2026 - MELO UDIA - Autorizadas.zip");
+    expect(artifactFileName({ ...base, state: "CANCELADO", ext: "zip", kinds: ["NFE"] })).toBe("XML- NFe - Novembro - 2026 - MELO UDIA - Canceladas.zip");
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip", kinds: ["NFSE"] })).toBe("XML- NFSe - Novembro - 2026 - MELO UDIA - Autorizadas.zip");
+    expect(artifactFileName({ ...base, state: "CANCELADO", ext: "zip", kinds: ["NFSE"] })).toBe("XML- NFSe - Novembro - 2026 - MELO UDIA - Canceladas.zip");
   });
-  it("partes de ZIP grande", () => {
-    expect(artifactFileName({ company: "X", year: 2026, month: 10, state: "APROVADO", ext: "zip", part: { n: 2, total: 3 } })).toBe("X - 10-2026 - Autorizado (parte 2 de 3).zip");
-    expect(artifactFileName({ company: "X", year: 2026, month: 10, state: "APROVADO", ext: "zip", part: { n: 1, total: 1 } })).toBe("X - 10-2026 - Autorizado.zip");
+  it("Compras não leva estado", () => {
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip", kinds: ["COMPRA_FISCAL"] })).toBe("XML- Compras - Novembro - 2026 - MELO UDIA.zip");
+  });
+  it("PDF: Relatório de XMLs - Vendas e Compras - <Mês> - <Ano>", () => {
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "pdf" })).toBe("Relatório de XMLs - Vendas e Compras - Novembro - 2026.pdf");
+    expect(artifactFileName({ ...base, month: 3, state: "APROVADO", ext: "pdf" })).toBe("Relatório de XMLs - Vendas e Compras - Março - 2026.pdf");
+  });
+  it("partes de ZIP grande e coleta antiga (sem tipo)", () => {
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip", kinds: ["NFCE"], part: { n: 2, total: 3 } })).toBe("XML- NFCe - Novembro - 2026 - MELO UDIA - Autorizadas (parte 2 de 3).zip");
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip", kinds: ["NFCE"], part: { n: 1, total: 1 } })).toBe("XML- NFCe - Novembro - 2026 - MELO UDIA - Autorizadas.zip");
+    expect(artifactFileName({ ...base, state: "APROVADO", ext: "zip" })).toBe("XML- Novembro - 2026 - MELO UDIA - Autorizadas.zip");
   });
   it("nome de empresa com caracteres proibidos/barra/ponto final vira nome seguro", () => {
-    expect(artifactFileName({ company: "A/B: Comércio & Cia. LTDA.", year: 2026, month: 3, state: "APROVADO", ext: "zip" })).toBe("A-B Comércio & Cia. LTDA - 03-2026 - Autorizado.zip");
+    expect(artifactFileName({ company: "A/B: Comércio & Cia. LTDA.", year: 2026, month: 3, state: "APROVADO", ext: "zip", kinds: ["NFE"] })).toBe("XML- NFe - Março - 2026 - A-B COMÉRCIO & CIA. LTDA - Autorizadas.zip");
     const evil = artifactFileName({ company: "../../etc/passwd", year: 2026, month: 3, state: "APROVADO", ext: "zip" });
-    expect(evil).toBe("etc-passwd - 03-2026 - Autorizado.zip");
     expect(evil).not.toMatch(/[\\/]/);
-    expect(artifactFileName({ company: "", year: 2026, month: 3, state: "APROVADO", ext: "zip" })).toBe("Empresa - 03-2026 - Autorizado.zip");
+    expect(artifactFileName({ company: "", year: 2026, month: 3, state: "APROVADO", ext: "zip" })).toBe("XML- Março - 2026 - EMPRESA - Autorizadas.zip");
   });
   it("mês inválido é rejeitado", () => expect(() => artifactFileName({ company: "X", year: 2026, month: 13, state: "APROVADO", ext: "zip" })).toThrow());
 });
@@ -43,11 +54,6 @@ describe("parsers dos textos vistos no vídeo", () => {
     expect(cnpjFromZipName("zip-12345678000195.zip")).toBe("12345678000195");
     expect(cnpjFromZipName("xmls.zip")).toBeNull();
     expect(cnpjFromZipName("zip-123.zip")).toBeNull();
-  });
-  it("ZIP cita o tipo de documento; um ZIP por tipo", () => {
-    expect(artifactFileName({ company: "Melo Udia", year: 2026, month: 11, state: "APROVADO", ext: "zip", kinds: ["NFCE"] })).toBe("Melo Udia - 11-2026 - NFCe - Autorizado.zip");
-    expect(artifactFileName({ company: "Melo Udia", year: 2026, month: 11, state: "APROVADO", ext: "zip", kinds: ["COMPRA_FISCAL"] })).toBe("Melo Udia - 11-2026 - Compra fiscal - Autorizado.zip");
-    expect(artifactFileName({ company: "Melo Udia", year: 2026, month: 11, state: "CANCELADO", ext: "zip", kinds: ["NFE"], part: { n: 1, total: 2 } })).toBe("Melo Udia - 11-2026 - NFe - Cancelado (parte 1 de 2).zip");
   });
   it("relatório de vendas: nome pedido pelo usuário", () => {
     expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 11 })).toBe("Relatório de vendas - novembro - 2026 - Melo Udia.pdf");

@@ -17,9 +17,9 @@ export type MockOptions = {
   cnpj?: string; // vai no nome do ZIP: zip-<cnpj>.zip
   dateInput?: "text" | "date" | "broken" | "datepicker"; // broken: trunca o valor (reproduz "31/10/202"); datepicker: <input name=data_inicial readonly> dentro de um grupo, rótulo SEM associação (como widgets de calendário)
   files?: { APROVADO?: string[]; CANCELADO?: string[] }; // chaves de acesso por estado
-  section?: "NFe" | "NFCe" | "Compra fiscal"; // rótulo "Total de arquivos de …" (quando `sections` não é usado)
+  section?: "NFe" | "NFCe" | "NFSe" | "Compra fiscal"; // rótulo "Total de arquivos de …" (quando `sections` não é usado)
   /** Várias seções por estado ("Total de arquivos de NFCe/NFe/Compra fiscal"), cada uma com seu botão "Baixar Arquivos de XML …". */
-  sections?: { APROVADO?: Partial<Record<"NFCe" | "NFe" | "Compra fiscal", string[]>>; CANCELADO?: Partial<Record<"NFCe" | "NFe" | "Compra fiscal", string[]>> };
+  sections?: { APROVADO?: Partial<Record<"NFCe" | "NFe" | "NFSe" | "Compra fiscal", string[]>>; CANCELADO?: Partial<Record<"NFCe" | "NFe" | "NFSe" | "Compra fiscal", string[]>> };
   legacyOnly?: boolean; // tela antiga: sem os botões por tipo (só "Baixar todos os arquivos")
   truncateRowsAt?: number; // mostra só N linhas e o banner "Exibindo os primeiros N registros de um total de T"
   modal?: boolean; // pop-up "Atenção — Realize o pagamento do plano, faltam 2 dia(s) para expirar"
@@ -173,7 +173,7 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
       state.clicks.typed[`${st}:${label}`] = (state.clicks.typed[`${st}:${label}`] ?? 0) + 1;
       const all = sectionsOf(st)[label] ?? [];
       const ks = all.slice(0, Math.max(0, all.length - (opt.zipOmit ?? 0)));
-      const base = label === "NFCe" ? "xmlnfce" : label === "NFe" ? "xmlnfe" : "xmlCompraFiscal";
+      const base = label === "NFCe" ? "xmlnfce" : label === "NFe" ? "xmlnfe" : label === "NFSe" ? "xmlnfse" : "xmlCompraFiscal";
       let data: Uint8Array;
       if (opt.download === "empty") data = new Uint8Array(0);
       else if (opt.download === "html") data = strToU8("<html>erro interno</html>");
