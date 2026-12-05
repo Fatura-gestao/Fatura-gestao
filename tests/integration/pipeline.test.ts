@@ -311,10 +311,13 @@ describe("duplicidade (§15, §68, §89)", () => {
     expect((await env.one("select count(*)::int n from artifacts")).n).toBe(2); // não guardou de novo
     expect(env.smtp.messages).toHaveLength(1); // NÃO reenviou
 
+    // arquivos guardados com o padrão de nome antigo: no reenvio saem com o nome atual
+    await env.pool.query(`update artifacts set display_name = 'Cliente X - 11-2026 - Antigo.' || (case when kind='ZIP' then 'zip' else 'pdf' end)`);
     const forced = await env.enqueue({ forceResend: true });
     await env.run();
     expect((await env.one("select sent_files from executions where id=$1", [forced.id])).sent_files).toBe(5);
     expect(env.smtp.messages).toHaveLength(2); // reenvio autorizado
+    expect(env.smtp.messages[1]!.attachments.map((a) => a.filename).sort()).toEqual([PDF, ZIP]);
     expect((await env.one("select count(*)::int n from email_deliveries where status='SENT'")).n).toBe(2);
     expect((await env.one("select count(*)::int n from artifacts")).n).toBe(2); // reaproveitou os mesmos arquivos
   });

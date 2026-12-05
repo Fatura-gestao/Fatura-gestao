@@ -144,7 +144,7 @@ ${card("somatorio", "Relatório de Somatório de Vendas")}
 document.querySelectorAll('.btn-chevron').forEach(b=>b.onclick=()=>{
   if (b.dataset.target!=='vendas'||document.getElementById('form')) return;
   const f=document.createElement('div'); f.id='form';
-  f.innerHTML='<label>Data Inicial</label><div><input type="text" id="di"><span>cal</span></div><label>Data Final</label><div><input type="text" id="df"><span>cal</span></div><button id="gerar">Gerar Relatório</button>';
+  f.innerHTML='<label>Data Inicial</label><div><input type="text" id="di" readonly><span>cal</span></div><label>Data Final</label><div><input type="text" id="df" readonly><span>cal</span></div><button id="gerar">Gerar Relatório</button>';
   document.getElementById('vendas').appendChild(f);
   document.getElementById('gerar').onclick=()=>{const di=document.getElementById('di').value, df=document.getElementById('df').value;
     if(!di||!df){document.getElementById('toast').style.display='block';return;}

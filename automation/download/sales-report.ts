@@ -17,10 +17,14 @@ import { setDateField } from "../xml/search";
  */
 export async function generateSalesReport(
   page: Page,
-  input: { baseUrl: string; startIso: string; endIso: string; destPath: string; timeoutMs: number },
+  input: { baseUrl: string; startIso: string; endIso: string; destPath: string; timeoutMs: number; timings?: string[] },
 ): Promise<FileInfo> {
+  let t0 = Date.now();
+  const mark = (label: string) => { input.timings?.push(`${label} ${Math.round((Date.now() - t0) / 1000)}s`); t0 = Date.now(); };
   await openReportsPage(page, input.baseUrl, input.timeoutMs);
+  mark("tela");
   const card = await openSalesCard(page, input.timeoutMs);
+  mark("card");
 
   const di = dateInput(card, "Data Inicial");
   const df = dateInput(card, "Data Final");
@@ -33,6 +37,7 @@ export async function generateSalesReport(
     if (parseDateInput(await f.inputValue().catch(() => "")) !== iso) await setDateField(f, iso, `${label} (relatório de vendas)`);
   }
 
+  mark("datas");
   const generate = card.getByRole("button", { name: /Gerar\s+Relat[óo]rio/i }).or(card.getByText(/^\s*Gerar\s+Relat[óo]rio\s*$/i)).filter({ visible: true }).first();
   const popupPromise = page.context().waitForEvent("page", { timeout: Math.min(input.timeoutMs, 20_000) }).catch(() => null);
   await generate.click({ timeout: 10_000 }).catch(async (e) => {
@@ -56,6 +61,7 @@ export async function generateSalesReport(
           `O relatório de vendas não abriu após "Gerar Relatório" (${toBR(input.startIso)} a ${toBR(input.endIso)})${warn ? '; o site pediu "Informe o período"' : ""}. ${await diag(report)}`);
       }
     }
+    mark("relatório aberto");
     const target = report ?? page;
     await target.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
     const exportBtn = exportButton(target);
@@ -65,6 +71,7 @@ export async function generateSalesReport(
     } catch (e) {
       throw new AutomationError("DOWNLOAD_TIMEOUT", `"Exportar Excel" não iniciou o download. ${await diag(target)}`, { cause: e });
     }
+    mark("exportar");
     const failure = await download.failure();
     if (failure) throw new AutomationError("DOWNLOAD_FAILED", `Download do Excel falhou: ${failure}`);
     const suggested = sanitizeFilename(download.suggestedFilename() || "relatorio-vendas.xlsx");

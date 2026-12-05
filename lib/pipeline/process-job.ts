@@ -230,6 +230,11 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
       if (live.some((a) => a.deleted_at === null && a.storage_path)) {
         // arquivos ainda guardados: reaproveita (retentativa ou reenvio autorizado) sem baixar/subir de novo
         if (wasSent) await pool.query(`update artifacts set status='READY', sent_at=null where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and content_signature=$5 and status='SENT' and deleted_at is null`, [...where]);
+        // nomes seguem o padrão atual mesmo em arquivo antigo (o nome é só o que aparece no e-mail; o caminho no storage não muda)
+        for (const a of live.filter((x) => x.deleted_at === null && x.kind === "ZIP")) {
+          const display = artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext: "zip", part: { n: a.part_number, total: a.part_total }, kinds: u.kind ? [u.kind] : undefined });
+          if (display !== a.display_name) await pool.query(`update artifacts set display_name=$2 where id=$1`, [a.id, display]);
+        }
         nReuse += u.files.length;
         reused = true;
         continue;
@@ -279,6 +284,8 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
         [client.id, exec.competency_year, exec.competency_month, r.state])).rows;
       if (had.length && !reportDue) {
         if (exec.force_resend) await pool.query(`update artifacts set status='READY', sent_at=null where id = any($1::uuid[]) and status='SENT'`, [had.map((a) => a.id)]);
+        const display = artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext: "pdf" });
+        await pool.query(`update artifacts set display_name=$2 where id = any($1::uuid[]) and display_name <> $2`, [had.map((a) => a.id), display]);
       } else if (!had.length || reportDue) {
       const display = artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext: "pdf" });
       const reportHash = await sha256File(r.report.path);

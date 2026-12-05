@@ -41,10 +41,16 @@ export async function setDateField(field: Locator, iso: string, label: string): 
       setter ? setter.call(input, v) : (input.value = v);
       for (const t of ["input", "change", "blur"]) input.dispatchEvent(new Event(t, { bubbles: true }));
     }, value);
+  // campo com calendário costuma ser readonly: fill() esperaria "editável" até o timeout (era ~2 min por tentativa) → vai direto no valor
+  const readonly = await field.evaluate((el) => (el as HTMLInputElement).readOnly || (el as HTMLInputElement).disabled).catch(() => false);
+  const T = { timeout: 5_000 };
+  const typed: Array<() => Promise<void>> = [
+    async () => field.fill(toBR(iso), T),
+    async () => { await field.click(T); await field.fill("", T); await field.pressSequentially(toBR(iso).replace(/\//g, ""), { delay: 40, ...T }); },
+    async () => field.fill(iso, T),
+  ];
   const strategies: Array<() => Promise<void>> = [
-    async () => field.fill(toBR(iso)),
-    async () => { await field.click(); await field.fill(""); await field.pressSequentially(toBR(iso).replace(/\//g, ""), { delay: 40 }); },
-    async () => field.fill(iso),
+    ...(readonly ? [] : typed),
     async () => setDirect(toBR(iso)),
     async () => setDirect(iso),
   ];
