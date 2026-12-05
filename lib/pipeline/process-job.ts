@@ -213,6 +213,7 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
       ? r.byKind.map((k) => ({ kind: k.kind, archive: k.archive, files: k.files }))
       : [{ archive: r.archive, files: r.files }];
     let reportDue = false;
+    let reused = false;
     for (const u of units) {
       const signature = createHash("sha256").update(u.files.map((f) => f.hash).sort().join(",")).digest("hex");
       const where = [client.id, exec.competency_year, exec.competency_month, r.state, signature] as const;
@@ -230,6 +231,7 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
         // arquivos ainda guardados: reaproveita (retentativa ou reenvio autorizado) sem baixar/subir de novo
         if (wasSent) await pool.query(`update artifacts set status='READY', sent_at=null where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and content_signature=$5 and status='SENT' and deleted_at is null`, [...where]);
         nReuse += u.files.length;
+        reused = true;
         continue;
       }
       reportDue = true;
@@ -269,7 +271,15 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
       }
     }
     // PDF do relatório (compras e vendas): uma vez por estado, junto de quando há algum ZIP novo.
-    if (r.report && reportDue) {
+    if (r.report && (reportDue || reused)) {
+      // já existe um PDF deste estado guardado (reenvio/retentativa)? então só volta para a fila, sem subir de novo
+      const had = (await pool.query(
+        `select id, status from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and kind='REPORT_PDF'
+           and content_signature <> 'sales-report' and status in ('READY','SENT') and deleted_at is null and storage_path is not null`,
+        [client.id, exec.competency_year, exec.competency_month, r.state])).rows;
+      if (had.length && !reportDue) {
+        if (exec.force_resend) await pool.query(`update artifacts set status='READY', sent_at=null where id = any($1::uuid[]) and status='SENT'`, [had.map((a) => a.id)]);
+      } else if (!had.length || reportDue) {
       const display = artifactFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, state: r.state, ext: "pdf" });
       const reportHash = await sha256File(r.report.path);
       const storagePath = buildStoragePath({ clientId: client.id, year: exec.competency_year, month: exec.competency_month, executionCode: exec.code, filename: display });
@@ -285,6 +295,7 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
           [exec.id, client.id, exec.competency_year, exec.competency_month, r.state, display, storagePath, r.report.size, reportHash, sig]);
         nNew++;
       } catch (e) { if ((e as { code?: string }).code !== "23505") throw e; }
+      }
     }
   }
   // Relatório de vendas do mês: vai junto sempre que houver XML a entregar (novo ou reaproveitado). Um por competência.

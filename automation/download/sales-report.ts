@@ -89,33 +89,61 @@ async function openReportsPage(page: Page, baseUrl: string, timeoutMs: number): 
   throw new AutomationError("XML_PAGE_NOT_FOUND", `Tela de relatórios ("Filtro relatórios") não encontrada. ${await diag(page)}`);
 }
 
-/** Card "Relatório de Vendas" (não "Somatório de Vendas"), aberto até mostrar "Gerar Relatório". */
+/** Card "Relatório de Vendas" (não "Somatório de Vendas"), aberto até mostrar "Gerar Relatório". Devolve o escopo onde ficam as datas e o botão. */
 async function openSalesCard(page: Page, timeoutMs: number): Promise<Locator> {
   const search = page.getByPlaceholder(/vendas,\s*compras/i).first();
   if (await search.isVisible().catch(() => false)) { await search.fill("Relatório de Vendas").catch(() => {}); await page.waitForTimeout(500); }
-  const title = page.getByText(/^\s*Relat[óo]rio\s+de\s+Vendas\s*$/i).first();
+  const title = page.getByText(/^\s*Relat[óo]rio\s+de\s+Vendas\s*$/i).filter({ visible: true }).first();
   if (!(await title.waitFor({ state: "visible", timeout: Math.min(timeoutMs, 10_000) }).then(() => true, () => false))) {
     throw new AutomationError("XML_PAGE_NOT_FOUND", `Card "Relatório de Vendas" não encontrado. ${await diag(page)}`);
   }
-  // o card é o ancestral mais próximo que também contém (ou vai conter) o formulário
-  const card = title.locator("xpath=ancestor::*[.//button or .//a][1]/ancestor-or-self::*[contains(@class,'card') or self::section or self::article][1]")
-    .or(title.locator("xpath=ancestor::*[.//button][2]")).first();
-  const gerar = () => card.getByRole("button", { name: /Gerar\s+Relat[óo]rio/i }).or(card.getByText(/^\s*Gerar\s+Relat[óo]rio\s*$/i)).filter({ visible: true }).first();
-  if (await gerar().isVisible().catch(() => false)) return card;
-  // abre: setinha do card (primeiro botão do cabeçalho que não é a estrela), depois o próprio título
-  const header = title.locator("xpath=ancestor::*[.//button][1]");
-  const buttons = header.locator("button, [role=button]");
-  const n = await buttons.count().catch(() => 0);
+  // card = o maior ancestral que contém só este título (um h3 de relatório); senão o ancestral com botão mais próximo
+  const outer = title.locator("xpath=(ancestor::*[count(.//h3)=1])[1]");
+  const card = (await outer.count().catch(() => 0)) > 0 ? outer.first() : title.locator("xpath=ancestor::*[.//button][2]").first();
+  const gerarIn = (scope: Locator) => scope.getByRole("button", { name: /Gerar\s+Relat[óo]rio/i }).or(scope.getByText(/^\s*Gerar\s+Relat[óo]rio\s*$/i)).filter({ visible: true }).first();
+  const opened = async (ms: number): Promise<Locator | null> => {
+    if (await gerarIn(card).waitFor({ state: "visible", timeout: ms }).then(() => true, () => false)) return card;
+    // o formulário pode abrir fora do card (painel/modal)
+    if (await gerarIn(page.locator("body")).isVisible().catch(() => false)) return page.locator("body");
+    return null;
+  };
+  const already = await opened(300);
+  if (already) return already;
+
+  // 1) clica nos controles do card (setinha/ícone/botão), pulando favorito/estrela
+  const controls = card.locator("button, [role=button], a, svg, i, [class*=chevron], [class*=arrow], [class*=expand], [class*=toggle], [class*=collapse], [class*=caret], [class*=icon]");
+  const n = Math.min(await controls.count().catch(() => 0), 14);
   for (let i = 0; i < n; i++) {
-    const b = buttons.nth(i);
-    const label = ((await b.getAttribute("aria-label").catch(() => "")) ?? "") + ((await b.getAttribute("title").catch(() => "")) ?? "") + ((await b.innerText().catch(() => "")) ?? "");
-    if (/favorit|estrela|star|vendas/i.test(label)) continue;
-    await b.click({ timeout: 5_000 }).catch(() => {});
-    if (await gerar().waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) return card;
+    const c = controls.nth(i);
+    if (!(await c.isVisible().catch(() => false))) continue;
+    const label = await c.evaluate((el) => `${el.getAttribute("aria-label") ?? ""} ${el.getAttribute("title") ?? ""} ${String((el.getAttribute("class")) ?? "")} ${el.textContent ?? ""}`).catch(() => "");
+    if (/favorit|estrela|star|bookmark/i.test(label)) continue;
+    await c.click({ timeout: 3_000, force: true }).catch(() => {});
+    const r = await opened(1_500);
+    if (r) return r;
   }
-  await title.click({ timeout: 5_000 }).catch(() => {});
-  if (await gerar().waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false)) return card;
-  throw new AutomationError("XML_PAGE_NOT_FOUND", `Card "Relatório de Vendas" não abriu o formulário (botão "Gerar Relatório" não apareceu). ${await diag(page)}`);
+  // 2) clica no título e no próprio card
+  await title.click({ timeout: 3_000 }).catch(() => {});
+  let r = await opened(2_000);
+  if (r) return r;
+  await card.click({ timeout: 3_000, position: { x: 20, y: 20 } }).catch(() => {});
+  r = await opened(2_000);
+  if (r) return r;
+  throw new AutomationError("XML_PAGE_NOT_FOUND", `Card "Relatório de Vendas" não abriu o formulário (botão "Gerar Relatório" não apareceu). ${await diag(page)} CARD: ${await cardShape(card)}`);
+}
+
+/** Estrutura do card (só tags/classes/rótulos, sem textos de dados) para ajustar ao site real. */
+async function cardShape(card: Locator): Promise<string> {
+  return card.evaluate((root) => {
+    const walk = (el: Element, d: number): string => {
+      if (d > 6) return "";
+      const cls = String((el.getAttribute("class")) ?? "").split(/\s+/).filter(Boolean).slice(0, 3).join(".");
+      const attrs = ["aria-label", "title", "role", "type", "data-toggle", "data-bs-toggle"].map((a) => (el.getAttribute(a) ? `${a}=${el.getAttribute(a)!.slice(0, 20)}` : "")).filter(Boolean).join(",");
+      const kids = Array.from(el.children).map((k) => walk(k, d + 1)).filter(Boolean).join(" ");
+      return `${el.tagName.toLowerCase()}${cls ? "." + cls : ""}${attrs ? "[" + attrs + "]" : ""}${kids ? "(" + kids + ")" : ""}`;
+    };
+    return walk(root, 0).slice(0, 1400);
+  }).catch(() => "?");
 }
 
 /** Campo de data pelo rótulo dentro do card. */
