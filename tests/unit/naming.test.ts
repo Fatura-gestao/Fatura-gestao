@@ -56,8 +56,8 @@ describe("parsers dos textos vistos no vídeo", () => {
     expect(cnpjFromZipName("zip-123.zip")).toBeNull();
   });
   it("relatório de vendas: nome pedido pelo usuário", () => {
-    expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 11 })).toBe("Relatório de vendas - novembro - 2026 - Melo Udia.pdf");
-    expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 3 })).toBe("Relatório de vendas - março - 2026 - Melo Udia.pdf");
+    expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 11 })).toBe("Relatório de vendas - novembro - 2026 - Melo Udia.xlsx");
+    expect(salesReportFileName({ company: "Melo Udia", year: 2026, month: 3, ext: "xls" })).toBe("Relatório de vendas - março - 2026 - Melo Udia.xls");
   });
 });
 

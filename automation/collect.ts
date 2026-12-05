@@ -194,7 +194,7 @@ export async function collectXmls(input: CollectInput): Promise<CollectOutput> {
     if (input.includeSalesReport !== false) {
       await emit({ step: "SALES_REPORT", status: "STARTED" });
       try {
-        salesReport = await generateSalesReport(page, { baseUrl: input.baseUrl, startIso: input.period.start, endIso: input.period.end, destPath: join(workDir, "vendas", "relatorio-vendas.pdf"), timeoutMs: t.pageMs });
+        salesReport = await generateSalesReport(page, { baseUrl: input.baseUrl, startIso: input.period.start, endIso: input.period.end, destPath: join(workDir, "vendas", "relatorio-vendas.xlsx"), timeoutMs: t.pageMs });
         await emit({ step: "SALES_REPORT", status: "SUCCESS" });
       } catch (raw) {
         const msg = toAutomationError(raw, "DOWNLOAD_TIMEOUT", input.password).message;

@@ -33,10 +33,10 @@ export function artifactFileName(p: {
 }
 
 const MES_NOME = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-/** "Relatório de vendas - novembro - 2026 - Melo Udia.pdf" (nome pedido pelo usuário). */
-export function salesReportFileName(p: { company: string; year: number; month: number }): string {
+/** "Relatório de vendas - novembro - 2026 - Melo Udia.xlsx" (nome pedido pelo usuário; extensão = a do arquivo exportado pelo site). */
+export function salesReportFileName(p: { company: string; year: number; month: number; ext?: string }): string {
   if (!Number.isInteger(p.month) || p.month < 1 || p.month > 12) throw new RangeError(`Mês inválido: ${p.month}`);
-  return `Relatório de vendas - ${MES_NOME[p.month - 1]} - ${p.year} - ${cleanCompany(p.company)}.pdf`;
+  return `Relatório de vendas - ${MES_NOME[p.month - 1]} - ${p.year} - ${cleanCompany(p.company)}.${(p.ext ?? "xlsx").replace(/[^a-z0-9]/gi, "").toLowerCase() || "xlsx"}`;
 }
 
 /** Nome da empresa seguro para arquivo: "/" e "\\" viram "-" (não truncam), proibidos saem, sem pontos/espaços nas pontas. */

@@ -1,17 +1,18 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Locator, Page } from "playwright";
 import { AutomationError } from "@/lib/domain/errors";
-import { toBR } from "@/lib/dates/calendar";
+import { parseDateInput, toBR } from "@/lib/dates/calendar";
+import { sanitizeFilename } from "@/lib/storage/paths";
 import { sha256File } from "@/lib/hash/sha256";
 import type { FileInfo } from "../types";
 import { setDateField } from "../xml/search";
 
 /**
  * Relatório de vendas do mês (pedido do usuário, prints de 05/12/2026):
- *   menu Relatórios → Relatórios → card "Relatório de Vendas" (abre com a setinha) → Data Inicial / Data Final →
- *   "Gerar Relatório" → abre a página "Relatório de vendas" → imprimir em PDF.
- * Aqui o "imprimir em PDF" é o page.pdf() do Chromium (o mesmo "Salvar como PDF").
+ *   Relatórios → card "Relatório de Vendas" (abre com a setinha) → Data Inicial / Data Final → "Gerar Relatório"
+ *   → abre uma NOVA ABA (/relatorios/filtroVendas2?data_inicial=…&data_final=…) com o relatório → botão "Exportar Excel" → salvar.
+ * O entregável é a planilha que o próprio site exporta (relatorio-vendas.xlsx).
  * Falhas trazem um diagnóstico (URL + botões/links visíveis) para ajustar ao site real — sem dados de clientes.
  */
 export async function generateSalesReport(
@@ -21,39 +22,74 @@ export async function generateSalesReport(
   await openReportsPage(page, input.baseUrl, input.timeoutMs);
   const card = await openSalesCard(page, input.timeoutMs);
 
-  await setDateField(dateInput(card, "Data Inicial"), input.startIso, "Data Inicial (relatório de vendas)");
-  await setDateField(dateInput(card, "Data Final"), input.endIso, "Data Final (relatório de vendas)");
+  const di = dateInput(card, "Data Inicial");
+  const df = dateInput(card, "Data Final");
+  await setDateField(di, input.startIso, "Data Inicial (relatório de vendas)");
+  await setDateField(df, input.endIso, "Data Final (relatório de vendas)");
+  // fecha o calendário (se abriu) e confere que as datas ficaram — o site recusa sem período ("Informe o período…")
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.waitForTimeout(300);
+  for (const [f, iso, label] of [[di, input.startIso, "Data Inicial"], [df, input.endIso, "Data Final"]] as const) {
+    if (parseDateInput(await f.inputValue().catch(() => "")) !== iso) await setDateField(f, iso, `${label} (relatório de vendas)`);
+  }
 
   const generate = card.getByRole("button", { name: /Gerar\s+Relat[óo]rio/i }).or(card.getByText(/^\s*Gerar\s+Relat[óo]rio\s*$/i)).filter({ visible: true }).first();
   const popupPromise = page.context().waitForEvent("page", { timeout: Math.min(input.timeoutMs, 20_000) }).catch(() => null);
   await generate.click({ timeout: 10_000 }).catch(async (e) => {
     throw new AutomationError("DOWNLOAD_FAILED", `Botão "Gerar Relatório" não clicável. ${await diag(page)}`, { cause: e });
   });
-  const popup = await popupPromise;
-  const target = popup ?? page;
+  let report = await popupPromise;
+  let opened = false;
   try {
-    await target.waitForLoadState("domcontentloaded", { timeout: input.timeoutMs }).catch(() => {});
-    const heading = target.getByText(/Relat[óo]rio\s+de\s+vendas/i).first();
-    if (!(await heading.waitFor({ state: "visible", timeout: input.timeoutMs }).then(() => true, () => false))) {
-      throw new AutomationError("DOWNLOAD_FAILED", `A página "Relatório de vendas" não abriu após "Gerar Relatório" (${toBR(input.startIso)} a ${toBR(input.endIso)}). ${await diag(target)}`);
+    if (report) opened = await waitReport(report, input.timeoutMs);
+    else opened = await waitReport(page, 5_000);
+    if (!opened) {
+      // plano B: o endereço que o próprio site abre (visto no print do usuário)
+      const warn = await page.getByText(/Informe\s+o\s+per[íi]odo/i).first().isVisible().catch(() => false);
+      if (report) await report.close().catch(() => {});
+      report = await page.context().newPage();
+      const url = `${input.baseUrl.replace(/\/+$/, "")}/relatorios/filtroVendas2?data_inicial=${encodeURIComponent(toBR(input.startIso))}&data_final=${encodeURIComponent(toBR(input.endIso))}`;
+      await report.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+      opened = await waitReport(report, input.timeoutMs);
+      if (!opened) {
+        throw new AutomationError("DOWNLOAD_FAILED",
+          `O relatório de vendas não abriu após "Gerar Relatório" (${toBR(input.startIso)} a ${toBR(input.endIso)})${warn ? '; o site pediu "Informe o período"' : ""}. ${await diag(report)}`);
+      }
     }
+    const target = report ?? page;
     await target.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
-    let buf: Buffer;
+    const exportBtn = exportButton(target);
+    let download;
     try {
-      buf = await target.pdf({ format: "A4", printBackground: true, margin: { top: "10mm", bottom: "10mm", left: "8mm", right: "8mm" } });
+      [download] = await Promise.all([target.waitForEvent("download", { timeout: input.timeoutMs }), exportBtn.click({ timeout: 10_000 })]);
     } catch (e) {
-      throw new AutomationError("DOWNLOAD_FAILED", `Não foi possível gerar o PDF do relatório de vendas: ${(e as Error).message.split("\n")[0]}`, { cause: e });
+      throw new AutomationError("DOWNLOAD_TIMEOUT", `"Exportar Excel" não iniciou o download. ${await diag(target)}`, { cause: e });
     }
-    await mkdir(dirname(input.destPath), { recursive: true });
-    await writeFile(input.destPath, buf);
+    const failure = await download.failure();
+    if (failure) throw new AutomationError("DOWNLOAD_FAILED", `Download do Excel falhou: ${failure}`);
+    const suggested = sanitizeFilename(download.suggestedFilename() || "relatorio-vendas.xlsx");
+    const ext = /\.(xlsx|xls|csv)$/i.exec(suggested)?.[1]?.toLowerCase() ?? "xlsx";
+    const dest = input.destPath.replace(/\.[^./\\]+$/, "") + "." + ext;
+    await mkdir(dirname(dest), { recursive: true });
+    await download.saveAs(dest);
+    const size = (await stat(dest)).size;
+    if (size === 0) throw new AutomationError("DOWNLOAD_FAILED", "A planilha do relatório de vendas veio vazia");
+    if (ext === "xlsx" && (await readFile(dest)).subarray(0, 2).toString("latin1") !== "PK") {
+      throw new AutomationError("DOWNLOAD_FAILED", "A planilha do relatório de vendas não é um .xlsx válido");
+    }
+    return { path: dest, filename: `relatorio-vendas.${ext}`, size, hash: await sha256File(dest) };
   } finally {
-    if (popup) await popup.close().catch(() => {});
+    if (report) await report.close().catch(() => {});
   }
-  const size = (await stat(input.destPath)).size;
-  if (size === 0 || (await readFile(input.destPath)).subarray(0, 5).toString("latin1") !== "%PDF-") {
-    throw new AutomationError("DOWNLOAD_FAILED", "O relatório de vendas gerado não é um PDF válido");
-  }
-  return { path: input.destPath, filename: "relatorio-vendas.pdf", size, hash: await sha256File(input.destPath) };
+}
+
+const exportButton = (p: Page) =>
+  p.getByRole("button", { name: /Exportar\s+Excel/i }).or(p.getByRole("link", { name: /Exportar\s+Excel/i })).or(p.locator("input[type=button][value*='Excel' i], input[type=submit][value*='Excel' i]")).filter({ visible: true }).first();
+
+/** A página do relatório é a que tem "Exportar Excel" (o card da tela anterior também se chama "Relatório de Vendas", então o título não serve). */
+async function waitReport(p: Page, timeoutMs: number): Promise<boolean> {
+  await p.waitForLoadState("domcontentloaded", { timeout: timeoutMs }).catch(() => {});
+  return exportButton(p).waitFor({ state: "visible", timeout: timeoutMs }).then(() => true, () => false);
 }
 
 const reportsListVisible = (page: Page) =>

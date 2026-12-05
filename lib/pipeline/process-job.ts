@@ -275,7 +275,7 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
       // já existe um PDF deste estado guardado (reenvio/retentativa)? então só volta para a fila, sem subir de novo
       const had = (await pool.query(
         `select id, status from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and document_state=$4 and kind='REPORT_PDF'
-           and content_signature <> 'sales-report' and status in ('READY','SENT') and deleted_at is null and storage_path is not null`,
+           and content_signature not like 'sales-report%' and status in ('READY','SENT') and deleted_at is null and storage_path is not null`,
         [client.id, exec.competency_year, exec.competency_month, r.state])).rows;
       if (had.length && !reportDue) {
         if (exec.force_resend) await pool.query(`update artifacts set status='READY', sent_at=null where id = any($1::uuid[]) and status='SENT'`, [had.map((a) => a.id)]);
@@ -300,7 +300,7 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
   }
   // Relatório de vendas do mês: vai junto sempre que houver XML a entregar (novo ou reaproveitado). Um por competência.
   if (collected.salesReport && nNew + nReuse > 0) {
-    const SIG = "sales-report";
+    const SIG = "sales-report-excel"; // o PDF antigo ("sales-report") era a tela errada: não reaproveitar
     const comp = [client.id, exec.competency_year, exec.competency_month] as const;
     const live = (await pool.query(
       `select id, status from artifacts where client_id=$1 and competency_year=$2 and competency_month=$3 and kind='REPORT_PDF' and content_signature=$4
@@ -308,9 +308,10 @@ async function registerArtifacts(deps: PipelineDeps, client: ClientRuntime, exec
     if (live.length > 0) {
       await pool.query(`update artifacts set status='READY', sent_at=null where id = any($1::uuid[]) and status='SENT'`, [live.map((a) => a.id)]);
     } else {
-      const display = salesReportFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month });
+      const ext = collected.salesReport.filename.split(".").pop()?.toLowerCase() ?? "xlsx";
+      const display = salesReportFileName({ company: client.name, year: exec.competency_year, month: exec.competency_month, ext });
       const storagePath = buildStoragePath({ clientId: client.id, year: exec.competency_year, month: exec.competency_month, executionCode: exec.code, filename: display });
-      try { await storage.put(storagePath, collected.salesReport.path, "application/pdf"); } catch (e) {
+      try { await storage.put(storagePath, collected.salesReport.path, MIME[ext] ?? "application/octet-stream"); } catch (e) {
         throw new AutomationError("STORAGE_UNAVAILABLE", `Falha ao guardar ${display}: ${(e as Error).message.split("\n")[0]}`, { cause: e });
       }
       try {
@@ -404,7 +405,7 @@ async function sendPending(deps: PipelineDeps, client: ClientRuntime, exec: any,
 const MIME: Record<string, string> = { zip: "application/zip", pdf: "application/pdf", txt: "text/plain", xml: "application/xml", csv: "text/csv", json: "application/json",
   xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", rar: "application/vnd.rar", "7z": "application/x-7z-compressed" };
 const mimeFor = (row: { kind: string; display_name: string }) =>
-  row.kind === "ZIP" ? "application/zip" : row.kind === "REPORT_PDF" ? "application/pdf" : MIME[row.display_name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+  row.kind === "ZIP" ? "application/zip" : MIME[row.display_name.split(".").pop()?.toLowerCase() ?? ""] ?? (row.kind === "REPORT_PDF" ? "application/pdf" : "application/octet-stream");
 
 async function markArtifactsSent(db: Pool | import("pg").PoolClient, ids: string[]) {
   if (!ids.length) return;

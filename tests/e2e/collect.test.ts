@@ -308,12 +308,13 @@ describe("erros (§69) — código, retentabilidade e screenshot", () => {
     });
   });
 
-  describe("relatório de vendas (Relatórios → Relatório de Vendas → Gerar Relatório → PDF)", () => {
-    it("gera o PDF com o período do mês (datas dd/mm/aaaa) e devolve em salesReport", async () => {
+  describe("relatório de vendas (Relatórios → Relatório de Vendas → Gerar Relatório → Exportar Excel)", () => {
+    it("exporta o Excel do período do mês (datas dd/mm/aaaa) e devolve em salesReport", async () => {
       const { result } = await run({});
       const r = await result;
       expect(r.salesReport).not.toBeNull();
-      expect(readFileSync(r.salesReport!.path).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+      expect(r.salesReport!.filename).toBe("relatorio-vendas.xlsx");
+      expect(readFileSync(r.salesReport!.path).subarray(0, 2).toString("latin1")).toBe("PK");
       expect(site!.salesReports).toHaveLength(1);
       expect(site!.salesReports[0]!.from).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
     });

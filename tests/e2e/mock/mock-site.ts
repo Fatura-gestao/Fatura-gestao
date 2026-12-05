@@ -129,25 +129,37 @@ export async function startMockSite(o: MockOptions = {}): Promise<MockSite> {
       res.writeHead(401); return res.end("{}");
     }
     if (u.pathname === "/dashboard") return authed(req) ? html(res, `<!doctype html><body>${header}<h1>Dashboard</h1>${modalHtml(req)}</body>`) : (res.writeHead(302, { location: "/login" }), res.end());
-    if ((u.pathname === "/relatorios" || u.pathname === "/relatorios/vendas") && (opt.salesReport ?? "ok") === "none") return html(res, "<h1>404</h1>", 404);
+    if (u.pathname.startsWith("/relatorios") && (opt.salesReport ?? "ok") === "none") return html(res, "<h1>404</h1>", 404);
     if (u.pathname === "/relatorios") {
       if (!authed(req)) return (res.writeHead(302, { location: "/login" }), res.end());
+      // como no site real: cards com h3, botão "VENDAS", setinha (só ícone) e estrela; o título do card também é "Relatório de Vendas"
+      const card = (id: string, title: string) => `<div class="report-card" id="${id}"><div class="report-card-header"><div><h3>${title}</h3><p>Visão detalhada</p></div>
+<button class="badge">VENDAS</button><button class="btn-chevron" data-target="${id}"><svg width="10" height="10"><path d="M0 0L5 5L10 0"/></svg></button><button class="btn-star"><svg width="10" height="10"><circle cx="5" cy="5" r="4"/></svg></button></div></div>`;
       return html(res, `<!doctype html><meta charset=utf-8><body>${header}
-<div><h3>Filtro relatórios</h3><input placeholder="Ex.: vendas, compras, comissão, estoque, fiscal..."></div>
-<div class="card"><div class="card-header"><h4>Relatório de Somatório de Vendas</h4><button aria-label="Expandir">v</button></div></div>
-<div class="card" id="vendas"><div class="card-header"><h4>Relatório de Vendas</h4><span>VENDAS</span><button aria-label="Expandir" id="exp">v</button><button aria-label="Favoritar">*</button></div>
-<div class="card-body" id="form" style="display:none">
-<label>Data Inicial</label><div><input type="text" id="di"></div>
-<label>Data Final</label><div><input type="text" id="df"></div>
-<button id="gerar">Gerar Relatório</button></div></div>
+<div><h4>Filtro relatórios</h4><input placeholder="Ex.: vendas, compras, comissão, estoque, fiscal..."></div>
+${card("somatorio", "Relatório de Somatório de Vendas")}
+<div id="vendas-wrap">${card("vendas", "Relatório de Vendas")}</div>
+<div id="toast" style="display:none">Informe o período (máximo de 1 mês) para gerar o relatório.</div>
 <script>
-document.getElementById('exp').onclick=()=>{document.getElementById('form').style.display='block'};
-document.getElementById('gerar').onclick=()=>{window.open('/relatorios/vendas?di='+encodeURIComponent(document.getElementById('di').value)+'&df='+encodeURIComponent(document.getElementById('df').value),'_blank')};
+document.querySelectorAll('.btn-chevron').forEach(b=>b.onclick=()=>{
+  if (b.dataset.target!=='vendas'||document.getElementById('form')) return;
+  const f=document.createElement('div'); f.id='form';
+  f.innerHTML='<label>Data Inicial</label><div><input type="text" id="di"><span>cal</span></div><label>Data Final</label><div><input type="text" id="df"><span>cal</span></div><button id="gerar">Gerar Relatório</button>';
+  document.getElementById('vendas').appendChild(f);
+  document.getElementById('gerar').onclick=()=>{const di=document.getElementById('di').value, df=document.getElementById('df').value;
+    if(!di||!df){document.getElementById('toast').style.display='block';return;}
+    window.open('/relatorios/filtroVendas2?data_inicial='+encodeURIComponent(di)+'&data_final='+encodeURIComponent(df),'_blank')};
+});
 </script></body>`);
     }
-    if (u.pathname === "/relatorios/vendas") {
-      state.salesReports.push({ from: u.searchParams.get("di") ?? "", to: u.searchParams.get("df") ?? "" });
-      return html(res, `<!doctype html><meta charset=utf-8><body><h2>Relatório de vendas</h2><table><tr><td>${u.searchParams.get("di")}</td><td>R$ 1,00</td></tr></table></body>`);
+    if (u.pathname === "/relatorios/filtroVendas2") {
+      state.salesReports.push({ from: u.searchParams.get("data_inicial") ?? "", to: u.searchParams.get("data_final") ?? "" });
+      return html(res, `<!doctype html><meta charset=utf-8><body><div>Relatório de vendas</div><button onclick="location.href='/relatorios/vendas.xlsx'">Exportar Excel</button><table><tr><td>${u.searchParams.get("data_inicial")}</td><td>R$ 1,00</td></tr></table></body>`);
+    }
+    if (u.pathname === "/relatorios/vendas.xlsx") {
+      const xlsx = Buffer.from(zipSync({ "[Content_Types].xml": new TextEncoder().encode("<Types/>"), "xl/workbook.xml": new TextEncoder().encode("<workbook/>") }));
+      res.writeHead(200, { "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "content-disposition": 'attachment; filename="relatorio-vendas.xlsx"' });
+      return res.end(xlsx);
     }
     if (u.pathname === "/enviarXml") return authed(req) ? html(res, xmlPage(req)) : (res.writeHead(302, { location: "/login" }), res.end());
     if (u.pathname === "/escritorio") {
