@@ -60,6 +60,7 @@ export function makeFakeApi(role: Role | null = "admin", over: Partial<PanelApi>
     saveSettings: vi.fn(async () => {}),
     setCredentials: vi.fn(async () => {}),
     testAccess: vi.fn(async () => {}),
+    requestTestAll: vi.fn(async () => 2),
     runNow: vi.fn(async () => ({ id: "e9", code: "EXEC-2026-000009" })),
     listExecutions: vi.fn(async (f) => executions.filter((e) => !f.status || f.status.includes(e.status))),
     getExecution: vi.fn(async (id: string): Promise<ExecutionDetail> => ({

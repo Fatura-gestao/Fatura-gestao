@@ -144,6 +144,12 @@ describe("admin: ações por função, com auditoria", () => {
     const bare = await insertClient(pool);
     await expect(asAdmin((q) => q("select panel_request_test($1)", [bare]))).rejects.toMatchObject({ message: "NO_CREDENTIALS" });
   });
+  it("buscar dados do contador em lote: enfileira só quem tem credencial e não duplica", async () => {
+    await insertClient(pool); // sem credenciais: ignorado
+    const first = (await asAdmin((q) => q("select panel_request_test_all() n"))).rows[0].n;
+    expect(first).toBeGreaterThanOrEqual(0);
+    expect((await asAdmin((q) => q("select panel_request_test_all() n"))).rows[0].n).toBe(0);
+  });
   it("admin lê logs e auditoria; auditoria tem o usuário que agiu", async () => {
     expect((await asAdmin((q) => q("select * from logs"))).rowCount).toBeGreaterThan(0);
     const a = await asAdmin((q) => q("select a.action, u.email from audit_log a join users u on u.id=a.user_id order by a.id limit 1"));

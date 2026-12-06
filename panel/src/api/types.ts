@@ -68,6 +68,8 @@ export interface PanelApi {
   /** A senha é cifrada AQUI (navegador) antes de sair; o banco só recebe "rsa1:…". */
   setCredentials(clientId: string, username: string, password: string): Promise<void>;
   testAccess(clientId: string): Promise<void>;
+  /** Pede "Testar acesso + ler Dados do contador" de todos os clientes ativos com credenciais. Retorna quantos foram para a fila. */
+  requestTestAll(): Promise<number>;
   runNow(clientId: string, year: number, month: number, force: boolean): Promise<{ id: string; code: string }>;
   listExecutions(f: ExecutionFilters): Promise<ExecutionRow[]>;
   getExecution(id: string): Promise<ExecutionDetail>;

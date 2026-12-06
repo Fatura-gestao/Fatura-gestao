@@ -10,7 +10,8 @@ describe("Testar acesso (§35)", () => {
     env = await setupPipeline();
     await requestTest(env);
     expect((await env.run()).processed).toBe(1);
-    expect(await env.one("select last_test_status, last_test_message from client_credentials")).toEqual({ last_test_status: "OK", last_test_message: "Acesso OK (Produção)" });
+    expect(await env.one("select last_test_status, last_test_message from client_credentials")).toEqual({ last_test_status: "OK", last_test_message: "Acesso OK (Produção) · e-mail do contador lido" });
+    expect((await env.one("select remote_accountant_email e from clients")).e).toMatch(/@/);
     expect((await env.one("select status from jobs where type='TEST_ACCESS'")).status).toBe("SUCCESS");
     expect(env.site.searches).toHaveLength(0);
     expect(env.site.clicks.download).toBe(0);
@@ -31,7 +32,7 @@ describe("Testar acesso (§35)", () => {
     env = await setupPipeline({ mock: { environment: "Homologação" } });
     await requestTest(env);
     await env.run();
-    expect((await env.one("select last_test_message m from client_credentials")).m).toBe("Acesso OK (Homologação)");
+    expect((await env.one("select last_test_message m from client_credentials")).m).toMatch(/^Acesso OK \(Homologação\)/);
   });
 });
 

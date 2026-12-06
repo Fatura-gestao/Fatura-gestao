@@ -12,6 +12,7 @@ export default function Clients() {
   const admin = useIsAdmin();
   const { data, error, loading, reload } = useLoad(() => api.listClients(), []);
   const [q, setQ] = useState(""), [showNew, setShowNew] = useState(false), [showImport, setShowImport] = useState(false);
+  const act = useAction();
   const existing = useMemo(() => new Set((data ?? []).map((c) => c.cnpj)), [data]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase(), d = q.replace(/\D/g, "");
@@ -19,7 +20,8 @@ export default function Clients() {
   }, [data, q]);
   return (
     <>
-      <div className="sec-head"><h1>Clientes</h1>{admin && <span><button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
+      <div className="sec-head"><h1>Clientes</h1>{admin && <span><button className="secondary" disabled={act.busy} title="Entra no sistema de cada cliente e lê o e-mail em Dados do contador" onClick={() => act.run(() => api.requestTestAll(), "Leitura colocada na fila: rode o worker no GitHub (ou aguarde o próximo ciclo). O e-mail do contador aparece na lista quando terminar.", reload)}>Buscar dados do contador</button> <button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
+      {act.banner}
       {showImport && admin && <ImportClients existing={existing} onDone={reload} />}
       {showNew && admin && <NewClient />}
       <input className="search" placeholder="Pesquisar cliente (nome, CNPJ ou e-mail)…" aria-label="Pesquisar cliente" value={q} onChange={(e) => setQ(e.target.value)} />

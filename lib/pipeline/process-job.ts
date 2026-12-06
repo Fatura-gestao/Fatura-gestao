@@ -20,6 +20,7 @@ import { todayInTimezone } from "@/lib/dates/calendar";
 import { DEFAULT_BACKOFF, computeBackoffMs, shouldRetry, type BackoffConfig } from "@/lib/queue/backoff";
 import { finishJob, heartbeat, retryJob, type JobRow } from "@/lib/queue/jobs";
 import { login } from "@/automation/login/login";
+import { readAccountantInfo } from "@/automation/navigation/accountant-page";
 import { withIsolatedPage } from "@/automation/browser/context";
 import { DEFAULT_TIMEOUTS } from "@/automation/types";
 import { redact } from "@/lib/logger/redact";
@@ -508,12 +509,23 @@ async function processTestAccess(deps: PipelineDeps, job: JobRow): Promise<void>
   const t = { ...DEFAULT_TIMEOUTS, ...deps.timeouts };
   try {
     await log.info("TEST_ACCESS_STARTED", undefined, "LOGIN");
-    const r = await withIsolatedPage({ headless: deps.headless, timeouts: t }, (page) =>
-      login(page, { baseUrl: client.systemUrl, username: client.username, password: client.password, timeoutMs: t.loginMs }));
+    let accountantNote = "";
+    const r = await withIsolatedPage({ headless: deps.headless, timeouts: t }, async (page) => {
+      const res = await login(page, { baseUrl: client.systemUrl, username: client.username, password: client.password, timeoutMs: t.loginMs });
+      // aproveita o login para ler "Dados do contador" (só o e-mail é guardado — LGPD). Falha aqui não reprova o teste de acesso.
+      try {
+        const emails = parseRecipients((await readAccountantInfo(page, client.systemUrl, t.pageMs)).emailText);
+        if (emails.length) {
+          await pool.query("update clients set remote_accountant_email=$2, remote_accountant_checked_at=now() where id=$1", [client.id, emails.join("; ")]);
+          accountantNote = " · e-mail do contador lido";
+        } else accountantNote = " · e-mail do contador vazio no sistema do cliente";
+      } catch (e) { accountantNote = ` · não leu "Dados do contador": ${redact(classifyError(e).message, [client.password])}`; }
+      return res;
+    });
     const label = r.environment === "HOMOLOGACAO" ? "Homologação" : r.environment === "PRODUCAO" ? "Produção" : "ambiente não identificado";
-    await pool.query("update client_credentials set last_test_at=now(), last_test_status='OK', last_test_message=$2 where client_id=$1", [client.id, `Acesso OK (${label})`]);
+    await pool.query("update client_credentials set last_test_at=now(), last_test_status='OK', last_test_message=$2 where client_id=$1", [client.id, `Acesso OK (${label})${accountantNote}`]);
     await finishJob(pool, job, deps.workerId, "SUCCESS");
-    await log.info("TEST_ACCESS_OK", `Acesso OK (${label})`, "LOGIN");
+    await log.info("TEST_ACCESS_OK", `Acesso OK (${label})${accountantNote}`, "LOGIN");
   } catch (raw) {
     const c = classifyError(raw);
     const msg = redact(`${c.code}: ${c.message}`, [client.password]);
