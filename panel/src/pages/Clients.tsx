@@ -4,20 +4,23 @@ import { isValidCnpj, normalizeCnpj } from "@/lib/clients/cnpj";
 import { formatCompetency } from "@/lib/dates/calendar";
 import { ErrorMsg, Loading, StatusBadge } from "../components";
 import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
+import ImportClients from "./ImportClients";
 import { fmtCnpj } from "../format";
 
 export default function Clients() {
   const { api } = useApp();
   const admin = useIsAdmin();
-  const { data, error, loading } = useLoad(() => api.listClients(), []);
-  const [q, setQ] = useState(""), [showNew, setShowNew] = useState(false);
+  const { data, error, loading, reload } = useLoad(() => api.listClients(), []);
+  const [q, setQ] = useState(""), [showNew, setShowNew] = useState(false), [showImport, setShowImport] = useState(false);
+  const existing = useMemo(() => new Set((data ?? []).map((c) => c.cnpj)), [data]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase(), d = q.replace(/\D/g, "");
     return (data ?? []).filter((c) => !s || c.name.toLowerCase().includes(s) || (d && c.cnpj.includes(d)) || (c.accounting_email ?? "").includes(s) || (c.remote_accountant_email ?? "").includes(s));
   }, [data, q]);
   return (
     <>
-      <div className="sec-head"><h1>Clientes</h1>{admin && <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button>}</div>
+      <div className="sec-head"><h1>Clientes</h1>{admin && <span><button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
+      {showImport && admin && <ImportClients existing={existing} onDone={reload} />}
       {showNew && admin && <NewClient />}
       <input className="search" placeholder="Pesquisar cliente (nome, CNPJ ou e-mail)…" aria-label="Pesquisar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
       {loading && !data ? <Loading /> : <ErrorMsg text={error} />}
