@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { isValidDocument, normalizeCnpj } from "@/lib/clients/cnpj";
 import { formatCompetency } from "@/lib/dates/calendar";
+import { previousMonth } from "../format";
 import { ErrorMsg, Loading, StatusBadge } from "../components";
 import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
 import ImportClients from "./ImportClients";
@@ -13,6 +14,15 @@ export default function Clients() {
   const { data, error, loading, reload } = useLoad(() => api.listClients(), []);
   const [q, setQ] = useState(""), [showNew, setShowNew] = useState(false), [showImport, setShowImport] = useState(false);
   const act = useAction();
+  function collectAll() {
+    const p = previousMonth();
+    const label = `${String(p.month).padStart(2, "0")}/${p.year}`;
+    if (!window.confirm(`Coletar ${label} de todos os clientes ativos que ainda não têm esse mês?`)) return;
+    void act.run(() => api.enqueueAll(p.year, p.month), "Coleta colocada na fila.", (r) => {
+      act.setMsg({ kind: "ok", text: `${r.queued} cliente(s) na fila para ${label}; ${r.skipped} pulado(s) (já coletados, em andamento ou sem credenciais). Rode o worker no GitHub (ou aguarde o próximo ciclo).` });
+      reload();
+    });
+  }
   const existing = useMemo(() => new Set((data ?? []).map((c) => c.cnpj)), [data]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase(), d = q.replace(/\D/g, "");
@@ -20,7 +30,7 @@ export default function Clients() {
   }, [data, q]);
   return (
     <>
-      <div className="sec-head"><h1>Clientes</h1>{admin && <span><button className="secondary" disabled={act.busy} title="Entra no sistema de cada cliente e lê o e-mail em Dados do contador" onClick={() => act.run(() => api.requestTestAll(), "Leitura colocada na fila: rode o worker no GitHub (ou aguarde o próximo ciclo). O e-mail do contador aparece na lista quando terminar.", reload)}>Buscar dados do contador</button> <button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
+      <div className="sec-head"><h1>Clientes</h1>{admin && <span><button className="secondary" disabled={act.busy} title="Coloca na fila a coleta do mês anterior de todos os clientes que ainda não têm esse mês coletado" onClick={collectAll}>Coletar todos (mês anterior)</button> <button className="secondary" disabled={act.busy} title="Entra no sistema de cada cliente e lê o e-mail em Dados do contador" onClick={() => act.run(() => api.requestTestAll(), "Leitura colocada na fila: rode o worker no GitHub (ou aguarde o próximo ciclo). O e-mail do contador aparece na lista quando terminar.", reload)}>Buscar dados do contador</button> <button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
       {act.banner}
       {showImport && admin && <ImportClients existing={existing} onDone={reload} />}
       {showNew && admin && <NewClient />}

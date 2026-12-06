@@ -84,6 +84,7 @@ export function createSupabaseApi(cfg: PanelConfig): PanelApi {
       await rpc("panel_set_credentials", { p_client: clientId, p_username: username, p_encrypted: enc });
     },
     async testAccess(clientId) { await rpc("panel_request_test", { p_client: clientId }); },
+    async enqueueAll(year, month) { return rpc<{ queued: number; skipped: number }>("panel_enqueue_all", { p_year: year, p_month: month }); },
     async requestTestAll() { return Number(await rpc<number>("panel_request_test_all", {})); },
     async runNow(clientId, year, month, force) {
       const r = await rpc<{ id: string; code: string }[]>("panel_enqueue", { p_client: clientId, p_year: year, p_month: month, p_force: force });

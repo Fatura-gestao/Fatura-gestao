@@ -150,6 +150,12 @@ describe("admin: ações por função, com auditoria", () => {
     expect(first).toBeGreaterThanOrEqual(0);
     expect((await asAdmin((q) => q("select panel_request_test_all() n"))).rows[0].n).toBe(0);
   });
+  it("coletar todos: enfileira quem tem credencial e não duplica na 2ª chamada", async () => {
+    const first = (await asAdmin((q) => q("select panel_enqueue_all(2026, 9) r"))).rows[0].r;
+    expect(first.queued).toBeGreaterThanOrEqual(1);
+    const second = (await asAdmin((q) => q("select panel_enqueue_all(2026, 9) r"))).rows[0].r;
+    expect(second.queued).toBe(0);
+  });
   it("admin lê logs e auditoria; auditoria tem o usuário que agiu", async () => {
     expect((await asAdmin((q) => q("select * from logs"))).rowCount).toBeGreaterThan(0);
     const a = await asAdmin((q) => q("select a.action, u.email from audit_log a join users u on u.id=a.user_id order by a.id limit 1"));

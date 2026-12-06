@@ -70,6 +70,8 @@ export interface PanelApi {
   testAccess(clientId: string): Promise<void>;
   /** Pede "Testar acesso + ler Dados do contador" de todos os clientes ativos com credenciais. Retorna quantos foram para a fila. */
   requestTestAll(): Promise<number>;
+  /** Coloca na fila a coleta da competência para todos os clientes ativos com credenciais (pula os que já têm). */
+  enqueueAll(year: number, month: number): Promise<{ queued: number; skipped: number }>;
   runNow(clientId: string, year: number, month: number, force: boolean): Promise<{ id: string; code: string }>;
   listExecutions(f: ExecutionFilters): Promise<ExecutionRow[]>;
   getExecution(id: string): Promise<ExecutionDetail>;
