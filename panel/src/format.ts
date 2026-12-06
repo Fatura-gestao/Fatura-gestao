@@ -26,3 +26,16 @@ export function stepLabel(step: string): string {
 }
 export const STATE_PT = { APROVADO: "Autorizado", CANCELADO: "Cancelado" } as const;
 export const previousMonth = (now = new Date()) => (now.getMonth() === 0 ? { year: now.getFullYear() - 1, month: 12 } : { year: now.getFullYear(), month: now.getMonth() });
+
+/** Situação do cliente pela última execução (painel e lista de clientes). */
+export type Situation = "sent" | "ready" | "running" | "error" | "empty" | "never";
+export function clientSituation(last: { status: string; stage: string; total_files: number } | null): Situation {
+  if (!last) return "never";
+  if (["PENDING", "RUNNING", "RETRY"].includes(last.status)) return "running";
+  if (["FAILED", "PARTIAL"].includes(last.status)) return "error";
+  if (last.status === "SUCCESS" && last.total_files === 0) return "empty";
+  if (last.status === "SUCCESS" && last.stage === "READY_TO_SEND") return "ready";
+  if (last.status === "SUCCESS") return "sent";
+  return "never"; // cancelada: conta como sem execução válida
+}
+export const todayLong = () => { const s = new Date().toLocaleDateString("pt-BR", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" }); return s.charAt(0).toUpperCase() + s.slice(1); };

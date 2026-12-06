@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import { CheckCircle2, FileSpreadsheet, XCircle } from "lucide-react";
 import { decodeCsv, parseClientImport, type ImportRow } from "@/lib/clients/import-csv";
 import { useApp } from "../ctx";
 import { friendlyError } from "../api/errors";
+import { Alert } from "../components";
 
 type Result = { line: number; name: string; ok: boolean; msg: string };
 
@@ -36,19 +38,31 @@ export default function ImportClients({ existing, onDone }: { existing: Readonly
     setBusy(false); setText(undefined); onDone();
   }
   return (
-    <section className="panel-box" aria-label="Importar clientes">
-      <h2>Importar clientes de uma planilha</h2>
-      <p className="muted">Salve a planilha como <b>CSV</b> (Arquivo → Salvar como → "CSV UTF-8"). Colunas: <b>Nome</b>, <b>Razão social</b> (opcional), <b>CNPJ</b>, <b>Usuário</b>, <b>Senha</b>, <b>E-mail da contabilidade</b> (opcional). As senhas são cifradas no seu navegador.</p>
-      <input type="file" accept=".csv,text/csv,.txt" aria-label="Arquivo CSV" onChange={(e) => void pick(e.target.files?.[0])} />
-      {parsed?.missingColumns.length ? <div role="alert" className="msg err">{fileName}: faltam as colunas {parsed.missingColumns.join(", ")}.</div> : null}
-      {parsed && !parsed.missingColumns.length && (
-        <>
-          <p><b>{good.length}</b> cliente(s) prontos para importar{bad.length ? <> · <span className="warn-text">{bad.length} com problema (serão ignorados)</span></> : null}.</p>
-          {bad.length > 0 && <ul>{bad.map((r) => <li key={r.line}>Linha {r.line} ({r.name || "sem nome"}): {r.errors.join(", ")}</li>)}</ul>}
-          <button disabled={busy || good.length === 0} onClick={() => void run()}>{busy ? "Importando…" : `Importar ${good.length} cliente(s)`}</button>
-        </>
-      )}
-      {results.length > 0 && <ul>{results.map((r) => <li key={r.line}>{r.ok ? "✓" : "✗"} {r.name}: {r.msg}</li>)}</ul>}
+    <section className="panel" aria-label="Importar clientes">
+      <div className="panel-head"><div className="panel-head-text">
+        <h2><FileSpreadsheet size={17} aria-hidden />Importar clientes de uma planilha</h2>
+        <p>Salve a planilha como <b>CSV</b> (Arquivo → Salvar como → "CSV UTF-8").</p>
+      </div></div>
+      <div className="panel-body">
+        <p className="hint">Colunas: <b>Nome</b>, <b>Razão social</b> (opcional), <b>CPF/CNPJ</b>, <b>Usuário</b>, <b>Senha</b>, <b>E-mail da contabilidade</b> (opcional). As senhas são cifradas no seu navegador. Depois de importar, apague o arquivo CSV do computador.</p>
+        <input type="file" accept=".csv,text/csv,.txt" aria-label="Arquivo CSV" onChange={(e) => void pick(e.target.files?.[0])} />
+        {parsed?.missingColumns.length ? <Alert kind="err">{fileName}: faltam as colunas {parsed.missingColumns.join(", ")}.</Alert> : null}
+        {parsed && !parsed.missingColumns.length && (
+          <>
+            <div className="chips">
+              <span className="chip good"><strong>{good.length}</strong> pronto(s) para importar</span>
+              {bad.length > 0 && <span className="chip warn"><strong>{bad.length}</strong> com problema (serão ignorados)</span>}
+            </div>
+            {bad.length > 0 && <ul className="result-list">{bad.map((r) => <li key={r.line}><XCircle size={15} className="bad-text" aria-hidden />Linha {r.line} ({r.name || "sem nome"}): {r.errors.join(", ")}</li>)}</ul>}
+            <div><button disabled={busy || good.length === 0} onClick={() => void run()}>{busy ? "Importando…" : `Importar ${good.length} cliente(s)`}</button></div>
+          </>
+        )}
+        {results.length > 0 && (
+          <ul className="result-list">{results.map((r) => (
+            <li key={r.line}>{r.ok ? <CheckCircle2 size={15} className="ok-text" aria-hidden /> : <XCircle size={15} className="bad-text" aria-hidden />}{r.name}: {r.msg}</li>
+          ))}</ul>
+        )}
+      </div>
     </section>
   );
 }

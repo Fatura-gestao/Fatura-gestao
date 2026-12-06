@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { friendlyError } from "./api/errors";
 import type { PanelApi, Session } from "./api/types";
+import { Alert } from "./components";
 
 export const Ctx = createContext<{ api: PanelApi; session: Session } | null>(null);
 export const useApp = () => { const c = useContext(Ctx); if (!c) throw new Error("fora do provider"); return c; };
@@ -29,6 +30,6 @@ export function useAction() {
     catch (e) { setMsg({ kind: "err", text: friendlyError(e) }); }
     finally { setBusy(false); }
   };
-  const banner: ReactNode = msg ? <div role={msg.kind === "err" ? "alert" : "status"} className={`msg ${msg.kind}`}>{msg.text}</div> : null;
+  const banner: ReactNode = msg ? <Alert kind={msg.kind}>{msg.text}</Alert> : null;
   return { run, busy, banner, setMsg };
 }
