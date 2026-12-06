@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { isValidCnpj, normalizeCnpj } from "@/lib/clients/cnpj";
+import { isValidDocument, normalizeCnpj } from "@/lib/clients/cnpj";
 import { formatCompetency } from "@/lib/dates/calendar";
 import { ErrorMsg, Loading, StatusBadge } from "../components";
 import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
@@ -25,7 +25,7 @@ export default function Clients() {
       <input className="search" placeholder="Pesquisar cliente (nome, CNPJ ou e-mail)…" aria-label="Pesquisar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
       {loading && !data ? <Loading /> : <ErrorMsg text={error} />}
       {data && (
-        <div className="table-wrap"><table><thead><tr><th>Nome</th><th>CNPJ</th><th>E-mail da contabilidade</th><th>Status</th><th>Última execução</th><th>Regra de envio</th></tr></thead><tbody>
+        <div className="table-wrap"><table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>E-mail da contabilidade</th><th>Status</th><th>Última execução</th><th>Regra de envio</th></tr></thead><tbody>
           {list.map((c) => (
             <tr key={c.id} className={c.active ? "" : "inactive"}>
               <td><Link to={`/clientes/${c.id}`}>{c.name}</Link></td>
@@ -52,7 +52,7 @@ function NewClient() {
   const [localErr, setLocalErr] = useState<string>();
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!isValidCnpj(f.cnpj)) return setLocalErr("CNPJ inválido.");
+    if (!isValidDocument(f.cnpj)) return setLocalErr("CPF/CNPJ inválido.");
     if (f.recipient_source === "MANUAL_ONLY" && !f.accounting_email.trim()) return setLocalErr("Informe o e-mail da contabilidade (ou escolha ler do sistema do cliente).");
     setLocalErr(undefined);
     await act.run(async () => {
@@ -65,7 +65,7 @@ function NewClient() {
     <form onSubmit={submit} className="panel-box grid" aria-label="Novo cliente">
       <label>Nome<input required value={f.name} onChange={set("name")} /></label>
       <label>Razão social<input value={f.legal_name} onChange={set("legal_name")} /></label>
-      <label>CNPJ<input required inputMode="numeric" value={f.cnpj} onChange={set("cnpj")} /></label>
+      <label>CPF/CNPJ<input required inputMode="numeric" value={f.cnpj} onChange={set("cnpj")} /></label>
       <label>Usuário no sistema Fatura<input required autoComplete="off" value={f.username} onChange={set("username")} /></label>
       <label>Senha no sistema Fatura<input required type="password" autoComplete="new-password" value={f.password} onChange={set("password")} /></label>
       <label>E-mail da contabilidade (opcional)<input type="email" value={f.accounting_email} onChange={set("accounting_email")} /></label>

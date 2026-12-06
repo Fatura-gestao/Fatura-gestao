@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { decryptSecret, encryptSecret, secretKeyVersion, type KeyRing } from "@/lib/crypto/secrets";
-import { isValidCnpj, normalizeCnpj } from "./cnpj";
+import { isValidDocument, normalizeCnpj } from "./cnpj";
 
 export type Db = Pool | PoolClient;
 
@@ -12,7 +12,7 @@ export type NewClient = {
 
 /** Cria cliente + credenciais (senha cifrada) + configurações padrão, numa transação. */
 export async function createClient(pool: Pool, input: NewClient, ring: KeyRing): Promise<string> {
-  if (!isValidCnpj(input.cnpj)) throw new Error("CNPJ inválido");
+  if (!isValidDocument(input.cnpj)) throw new Error("CPF/CNPJ inválido");
   const db = await pool.connect();
   try {
     await db.query("begin");

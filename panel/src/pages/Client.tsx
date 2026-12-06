@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { formatCompetency } from "@/lib/dates/calendar";
-import { isValidCnpj, normalizeCnpj } from "@/lib/clients/cnpj";
+import { isValidDocument, normalizeCnpj } from "@/lib/clients/cnpj";
 import type { ClientDetail, SettingsRow } from "../api/types";
 import { ErrorMsg, Loading, Section, StatusBadge } from "../components";
 import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
@@ -23,7 +23,7 @@ function ClientView({ d, reload }: { d: ClientDetail; reload: () => void }) {
     <>
       <p><Link to="/clientes">← Clientes</Link></p>
       <h1>{c.name} {!c.active && <small className="muted">(inativo)</small>}</h1>
-      <p className="muted">CNPJ {fmtCnpj(c.cnpj)} · {c.system_url}</p>
+      <p className="muted">{c.cnpj.length === 11 ? "CPF" : "CNPJ"} {fmtCnpj(c.cnpj)} · {c.system_url}</p>
       <Recipient d={d} />
       <Credentials d={d} reload={reload} />
       {admin && <RunNow d={d} reload={reload} />}
@@ -128,7 +128,7 @@ function DataForm({ d, reload }: { d: ClientDetail; reload: () => void }) {
   const [localErr, setLocalErr] = useState<string>();
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (!isValidCnpj(f.cnpj)) return setLocalErr("CNPJ inválido.");
+    if (!isValidDocument(f.cnpj)) return setLocalErr("CPF/CNPJ inválido.");
     setLocalErr(undefined);
     await act.run(() => api.saveClient({ id: c.id, ...f, cnpj: normalizeCnpj(f.cnpj), extra_emails: f.extra_emails.split(/[;,\s]+/).filter(Boolean) }), "Dados salvos.", reload);
   }
@@ -137,7 +137,7 @@ function DataForm({ d, reload }: { d: ClientDetail; reload: () => void }) {
       <form onSubmit={save} className="grid" aria-label="Dados cadastrais">
         <label>Nome<input disabled={!admin} value={f.name} onChange={set("name")} /></label>
         <label>Razão social<input disabled={!admin} value={f.legal_name} onChange={set("legal_name")} /></label>
-        <label>CNPJ<input disabled={!admin} value={f.cnpj} onChange={set("cnpj")} /></label>
+        <label>CPF/CNPJ<input disabled={!admin} value={f.cnpj} onChange={set("cnpj")} /></label>
         <label>Endereço do sistema<input disabled={!admin} value={f.system_url} onChange={set("system_url")} /></label>
         <label>E-mail da contabilidade (cadastrado)<input disabled={!admin} type="email" value={f.accounting_email} onChange={set("accounting_email")} /></label>
         <label>Outros e-mails que também recebem (cópia; separe por vírgula)<input disabled={!admin} value={f.extra_emails} onChange={set("extra_emails")} /></label>

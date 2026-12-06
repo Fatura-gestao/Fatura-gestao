@@ -122,14 +122,14 @@ describe("clientes", () => {
     await u.click(await screen.findByRole("button", { name: "+ Novo cliente" }));
     const form = screen.getByRole("form", { name: "Novo cliente" });
     await u.type(within(form).getByLabelText("Nome"), "Novo Ltda");
-    await u.type(within(form).getByLabelText("CNPJ"), "11111111111111");
+    await u.type(within(form).getByLabelText("CPF/CNPJ"), "11111111111111");
     await u.type(within(form).getByLabelText("Usuário no sistema Fatura"), "usu");
     await u.type(within(form).getByLabelText("Senha no sistema Fatura"), "S3nha!Forte");
     await u.click(within(form).getByRole("button", { name: "Cadastrar cliente" }));
-    expect(await within(form).findByRole("alert")).toHaveTextContent("CNPJ inválido");
+    expect(await within(form).findByRole("alert")).toHaveTextContent("CPF/CNPJ inválido");
     expect(api.saveClient).not.toHaveBeenCalled();
-    await u.clear(within(form).getByLabelText("CNPJ"));
-    await u.type(within(form).getByLabelText("CNPJ"), "12.345.678/0001-95");
+    await u.clear(within(form).getByLabelText("CPF/CNPJ"));
+    await u.type(within(form).getByLabelText("CPF/CNPJ"), "12.345.678/0001-95");
     await u.click(within(form).getByRole("button", { name: "Cadastrar cliente" }));
     await waitFor(() => expect(api.setCredentials).toHaveBeenCalledWith("c-new", "usu", "S3nha!Forte"));
     expect(api.saveClient).toHaveBeenCalledWith(expect.objectContaining({ name: "Novo Ltda", cnpj: "12345678000195", recipient_source: "REMOTE_PREFERRED" }));

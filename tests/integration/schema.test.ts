@@ -14,7 +14,7 @@ describe("migrations", () => {
   it("são idempotentes e protegidas contra edição", async () => {
     expect(await migrate(db.url, () => {})).toEqual([]);
     const { rows } = await pool.query("select count(*)::int n from schema_migrations");
-    expect(rows[0].n).toBe(13);
+    expect(rows[0].n).toBe(14);
   });
   it("mensagem padrão do e-mail (0012): assunto e corpo com mês por extenso", async () => {
     const id = await insertClient(pool);
@@ -29,6 +29,18 @@ describe("migrations", () => {
     const { rows } = await pool.query(
       "select tablename from pg_tables where schemaname='public' and tablename <> 'schema_migrations' and not rowsecurity");
     expect(rows).toEqual([]);
+  });
+});
+
+describe("CPF (0014)", () => {
+  it("is_valid_cnpj aceita CPF e CNPJ válidos e recusa dígito errado; a coluna aceita 11 ou 14 dígitos", async () => {
+    const q = async (v: string) => (await pool.query("select is_valid_cnpj($1) ok", [v])).rows[0].ok;
+    expect(await q("529.982.247-25")).toBe(true);
+    expect(await q("52998224724")).toBe(false);
+    expect(await q("11111111111")).toBe(false);
+    expect(await q("12.345.678/0001-95")).toBe(true);
+    await pool.query("insert into clients (name, cnpj) values ('PF', '52998224725')");
+    await expect(pool.query("insert into clients (name, cnpj) values ('X', '123456789012')")).rejects.toThrow(/check/);
   });
 });
 

@@ -147,4 +147,4 @@ export async function downloadByType(page: Page, input: { state: DocState; destD
   return { archive: { path: archivePath, filename, size: (await stat(archivePath)).size, hash: await sha256File(archivePath) }, files, downloaded, missing, byKind };
 }
 
-const cnpjFromName = (name: string) => /(?:^|[^\d])(\d{14})(?:[^\d]|$)/.exec(name)?.[1] ?? null;
+const cnpjFromName = (name: string) => /(?:^|[^\d])(\d{14}|\d{11})(?:[^\d]|$)/.exec(name)?.[1] ?? null;

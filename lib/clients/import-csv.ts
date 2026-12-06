@@ -1,4 +1,4 @@
-import { isValidCnpj, normalizeCnpj } from "./cnpj";
+import { isValidDocument, normalizeCnpj } from "./cnpj";
 
 export type ImportRow = {
   line: number;
@@ -17,7 +17,7 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const HEADERS: Record<keyof Omit<ImportRow, "line" | "errors">, string[]> = {
   name: ["nome", "nome fantasia", "fantasia", "cliente", "empresa"],
   legal_name: ["razao social", "razao"],
-  cnpj: ["cnpj"],
+  cnpj: ["cnpj", "cpf", "cpf cnpj", "cnpj cpf", "cpf ou cnpj", "documento"],
   username: ["usuario", "login", "usuario fatura", "usuario no sistema fatura"],
   password: ["senha", "senha fatura", "senha no sistema fatura"],
   accounting_email: ["email contabilidade", "e mail contabilidade", "email da contabilidade", "e mail da contabilidade", "email", "e mail", "contabilidade"],
@@ -66,9 +66,9 @@ export function parseClientImport(text: string, existingCnpjs: ReadonlySet<strin
     const get = (k: keyof typeof HEADERS) => (idx[k] >= 0 ? (r[idx[k]] ?? "").trim() : "");
     const row: ImportRow = { line: i + 2, name: get("name"), legal_name: get("legal_name"), cnpj: normalizeCnpj(get("cnpj")), username: get("username"), password: r[idx.password] ?? "", accounting_email: get("accounting_email"), errors: [] };
     if (!row.name) row.errors.push("sem nome");
-    if (!isValidCnpj(row.cnpj)) row.errors.push("CNPJ inválido");
+    if (!isValidDocument(row.cnpj)) row.errors.push("CPF/CNPJ inválido");
     else if (existingCnpjs.has(row.cnpj)) row.errors.push("já cadastrado");
-    else if (seen.has(row.cnpj)) row.errors.push("CNPJ repetido na planilha");
+    else if (seen.has(row.cnpj)) row.errors.push("CPF/CNPJ repetido na planilha");
     seen.add(row.cnpj);
     if (!row.username) row.errors.push("sem usuário");
     if (!row.password) row.errors.push("sem senha");

@@ -31,7 +31,7 @@ export function parsePlanExpiry(text: string): { daysLeft: number | null } | nul
 
 /** Nome padrão do download do site: "zip-12345678000195.zip" → CNPJ (conferência da empresa). */
 export function cnpjFromZipName(filename: string): string | null {
-  return /(?:^|[^\d])(\d{14})(?:[^\d]|$)/.exec(filename)?.[1] ?? null;
+  return /(?:^|[^\d])(\d{14}|\d{11})(?:[^\d]|$)/.exec(filename)?.[1] ?? null;
 }
 
 /** "Ambiente: Produção" / "Ambiente: Homologação" */

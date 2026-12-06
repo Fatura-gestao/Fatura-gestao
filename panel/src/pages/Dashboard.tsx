@@ -8,6 +8,7 @@ export default function Dashboard() {
   const { api } = useApp();
   const admin = useIsAdmin();
   const { data, error, loading, reload } = useLoad(() => api.dashboard(), []);
+  const clients = useLoad(() => api.listClients(), []);
   const act = useAction();
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorMsg text={error} />;
@@ -41,6 +42,14 @@ export default function Dashboard() {
           </tbody></table></div>
         )}
       </Section>
+      {(() => {
+        const empty = (clients.data ?? []).filter((c) => c.active && c.last_execution && c.last_execution.total_files === 0 && c.last_execution.status === "SUCCESS");
+        return empty.length === 0 ? null : (
+          <Section title="Sem XML no mês (nenhum e-mail será enviado)">
+            <ul>{empty.map((c) => <li key={c.id}><Link to={`/clientes/${c.id}`}>{c.name}</Link> — {formatCompetency({ year: c.last_execution!.competency_year, month: c.last_execution!.competency_month })}</li>)}</ul>
+          </Section>
+        );
+      })()}
       <Section title="Fila de processamento">
         {queue.length === 0 ? <p className="muted">Fila vazia.</p> : (
           <div className="table-wrap"><table><thead><tr><th>Cliente</th><th>Competência</th><th>Status</th><th>Criada em</th></tr></thead><tbody>

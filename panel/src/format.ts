@@ -12,7 +12,7 @@ export function fmtBytes(n: number): string {
   if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1048576).toFixed(1)} MB`;
 }
-export const fmtCnpj = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : c);
+export const fmtCnpj = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : c.length === 11 ? c.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4") : c);
 const STEP: [RegExp, string][] = [
   [/^LOGIN$/, "Login"], [/^ACCOUNTANT_PAGE$/, "Leitura do e-mail da contabilidade"], [/^ENVIRONMENT_CHECK$/, "Verificação do ambiente"],
   [/^XML_PAGE_(.*)$/, "Tela Enviar XML"], [/^SEARCH_(.*)$/, "Busca"], [/^DOWNLOAD_(.*)$/, "Download do ZIP"], [/^REPORT_(.*)$/, "Relatório PDF"],
