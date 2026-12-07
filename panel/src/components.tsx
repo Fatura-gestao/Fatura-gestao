@@ -10,8 +10,8 @@ export const ErrorMsg = ({ text }: { text?: string }) => (text ? <div role="aler
 export const Card = ({ label, value, tone }: { label: string; value: ReactNode; tone?: "warn" | "bad" | "good" | "highlight" }) => (
   <div className={`card ${tone ?? ""}`}><div className="card-value">{value}</div><div className="card-label">{label}</div></div>
 );
-export const Section = ({ title, children, right, className }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) => (
-  <section className={className}><div className="sec-head"><h2>{title}</h2>{right}</div>{children}</section>
+export const Section = ({ title, children, right, className, icon }: { title: string; children: ReactNode; right?: ReactNode; className?: string; icon?: ReactNode }) => (
+  <section className={className}><div className="sec-head"><h2>{icon}{title}</h2>{right}</div>{children}</section>
 );
 
 /** Tabela larga: barra de rolagem lateral em cima e embaixo, sombras nas bordas e 1ª coluna fixa. */
@@ -47,3 +47,12 @@ export function ScrollTable({ children }: { children: ReactNode }) {
     </>
   );
 }
+
+/** Ícone de atenção (triângulo com exclamação), traço fino, sem emoji. */
+export const AlertIcon = () => (
+  <svg className="h-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+    <path d="M12 9v4" />
+    <path d="M12 17h.01" />
+  </svg>
+);

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { formatCompetency } from "@/lib/dates/calendar";
-import { Card, ErrorMsg, Loading, Section, StatusBadge } from "../components";
+import { AlertIcon, Card, ErrorMsg, Loading, Section, StatusBadge } from "../components";
 import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
 import { fmtDateTime } from "../format";
 
@@ -27,7 +27,7 @@ export default function Dashboard() {
         <Card label="Enviados hoje" value={s.sent_today} tone="good" />
         <Card label="Com erro" value={s.errors} tone={s.errors ? "bad" : undefined} />
       </div>
-      <Section title="Precisa de atenção" className="band-head">
+      <Section title="Precisa de atenção" className="band-head" icon={<AlertIcon />}>
         {attention.length === 0 ? <p className="muted">Nada com erro. ✓</p> : (
           <div className="table-wrap"><table className="attn"><thead><tr><th>Cliente</th><th>Competência</th><th>Erro</th><th>Tentativas</th><th></th></tr></thead><tbody>
             {attention.map((e) => (
