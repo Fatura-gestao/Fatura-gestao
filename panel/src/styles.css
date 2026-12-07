@@ -102,3 +102,5 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 .card.highlight .card-label{text-transform:uppercase;letter-spacing:.07em;font-size:.95rem;color:#fff}
 .card.highlight .card-label{letter-spacing:.02em}
 .who{color:#6F8797}.who small{color:#7F95A3}
+.msg{font-size:.9rem}
+.card.highlight .card-label{font-size:1rem;line-height:inherit}
