@@ -104,3 +104,4 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 .who{color:#6F8797}.who small{color:#7F95A3}
 .msg{font-size:.9rem}
 .card.highlight .card-label{font-size:1rem;line-height:inherit}
+.card .card-value,.card .card-label{font-family:"Glacial Indifference","Public Sans",system-ui,sans-serif}
