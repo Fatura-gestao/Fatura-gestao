@@ -167,3 +167,9 @@ table{font-size:.945rem}
 .page select option{background:#1b2f3a;color:#EAF2F7}
 .page input[type=file]::file-selector-button{font:inherit;font-weight:700;color:#fff;cursor:pointer;margin-right:10px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(33,55,69,.22)}
 td button{white-space:nowrap}
+
+/* Botões em verde-água/azul (mesmo estilo do "Tentar novamente"): Envios e "+ Novo cliente" */
+.page button.teal.teal.teal{background:linear-gradient(135deg,rgba(62,142,107,.42),rgba(63,127,166,.42));border-color:rgba(255,255,255,.3);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.35);white-space:nowrap}
+.page button.teal.teal.teal:hover:not(:disabled){filter:brightness(1.1)}
+/* texto dos botões centralizado na vertical */
+.page button:not(.link),.login button{display:inline-flex;align-items:center;justify-content:center;line-height:1.25}

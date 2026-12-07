@@ -48,12 +48,12 @@ function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; o
       <td>
         {p.send_queued ? <span className="badge st-RUNNING">Na fila de envio…</span> : admin ? (
           <>
-            <button disabled={busy || !r.to} onClick={() => onSend(p)} title={r.to ? `Enviar para ${r.to}` : "Informe um e-mail"}>Enviar</button>{" "}
-            <button className="secondary" disabled={busy} onClick={() => setOther((o) => !o)}>{other ? "Fechar" : "Outro e-mail…"}</button>
+            <button className="teal" disabled={busy || !r.to} onClick={() => onSend(p)} title={r.to ? `Enviar para ${r.to}` : "Informe um e-mail"}>Enviar</button>{" "}
+            <button className="secondary teal" disabled={busy} onClick={() => setOther((o) => !o)}>{other ? "Fechar" : "Outro e-mail…"}</button>
             {other && (
               <div className="inline-form">
                 <input aria-label={`E-mail de destino para ${p.client_name}`} type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contador@exemplo.com.br, outro@exemplo.com.br" />
-                <button disabled={busy || !valid} onClick={() => onSend(p, list.join(", "))}>{list.length > 1 ? `Enviar para estes ${list.length} e-mails` : "Enviar para este e-mail"}</button>
+                <button className="teal" disabled={busy || !valid} onClick={() => onSend(p, list.join(", "))}>{list.length > 1 ? `Enviar para estes ${list.length} e-mails` : "Enviar para este e-mail"}</button>
                 <small className={bad ? "msg err" : "muted"}>{bad ? "Há e-mail inválido ou repetido (máx. 10)." : "Vários e-mails: separe por vírgula. O 1º recebe e os demais vão em cópia. Vale só para este envio."}</small>
               </div>
             )}
@@ -86,7 +86,7 @@ export default function Envios() {
       <h1>Envios</h1>
       <p className="muted">Os arquivos coletados ficam guardados aqui até você mandar. Envie todos de uma vez ou um por vez (pode trocar o e-mail do destinatário se algo estiver errado).</p>
       {act.banner}
-      <Section title={`Aguardando envio (${data.length})`} right={admin && sendable.length > 0 ? <button disabled={act.busy} onClick={sendAll}>Enviar todos ({sendable.length})</button> : null}>
+      <Section title={`Aguardando envio (${data.length})`} right={admin && sendable.length > 0 ? <button className="teal" disabled={act.busy} onClick={sendAll}>Enviar todos ({sendable.length})</button> : null}>
         {data.length === 0 ? <p className="muted">Nada aguardando envio. ✓</p> : (
           <div className="table-wrap"><table>
             <thead><tr><th>Cliente</th><th>Competência</th><th>Arquivos</th><th>Anexos extras</th><th>Destinatário</th><th></th></tr></thead>
