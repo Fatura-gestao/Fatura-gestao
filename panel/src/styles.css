@@ -43,7 +43,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 .timeline{list-style:none;margin:0;padding:0}.timeline li{padding:3px 0}.tl-ico{display:inline-block;width:1.4em}.tl-SUCCESS .tl-ico{color:var(--ok)}.tl-FAILED .tl-ico{color:var(--bad)}
 .logs{background:#111A1F;color:#CFE0EA;padding:12px;border-radius:12px;overflow:auto;max-height:320px;font-size:.78rem;border:1px solid var(--line)}
 .menu-btn{display:none}
-@media (max-width:720px){
+@media (max-width:1150px){
 .top{border-radius:28px;padding:8px 8px 8px 20px;margin:12px 16px 0;gap:0}
 .top>strong{flex:1}
 .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;color:#fff}
@@ -57,3 +57,4 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 .inline-form input{min-width:220px}
 .file-btn{display:inline-block;margin-top:4px;cursor:pointer;color:var(--brand);font-size:.9em}
 .file-btn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+@media (min-width:721px){.top>strong{font-size:1.5rem}}
