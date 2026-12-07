@@ -4,15 +4,15 @@
 :root{color-scheme:dark;--bg:#171C1E;--block:#213745;--block-2:#1b2f3a;--fg:#EAF2F7;--muted:#A9C2D1;--line:rgba(255,255,255,.14);--brand:#9FD3F2;--ok:#7BE3AC;--bad:#FF9E97;--warn:#FFD98A;--top:#171C1E;--field:#162630;--ring:#9FD3F2}
 *{box-sizing:border-box}
 html{font-size:100%}
-body{margin:0;font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:400;background:var(--bg);color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:400;background:var(--bg);color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased}
 b,strong,th,dt,legend{font-weight:400}
 a{color:var(--brand);text-underline-offset:3px}a:hover{color:#fff}
-h1,h2,h3{font-family:"Public Sans",system-ui,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.2;color:#fff}
+h1,h2,h3{font-family:"Inter",system-ui,sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.2;color:#fff}
 h1{font-size:2rem;margin:.4rem 0 1rem}h2{font-size:1.3rem;margin:0}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#E7E7E7;color:#213B4B;padding:8px 10px 8px 22px;margin:14px auto 0;width:calc(100% - 40px);border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:1200px}
-.top>strong,.brand-title{font-family:"Telegraf","Public Sans",system-ui,sans-serif;font-weight:800}
+.top>strong,.brand-title{font-family:"Telegraf","Inter",system-ui,sans-serif;font-weight:800}
 .top>strong{font-size:1.1rem;color:#171C1E;padding-right:10px;letter-spacing:-.01em}
-.top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Glacial Indifference","Public Sans",system-ui,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.82rem;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
+.top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Glacial Indifference","Inter",system-ui,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.82rem;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
 .who{display:flex;gap:10px;align-items:center;font-size:.9rem;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere;color:#2C546D}
 .page{max-width:1240px;margin:0 auto;padding:20px}
 section,.panel-box,.card{background:var(--block);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
@@ -109,7 +109,7 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 .top nav a{letter-spacing:.02em;font-size:.78rem}
 .top nav a:not(.active){padding-top:7.5px;padding-bottom:6.5px}
 /* Indicadores: números na fonte anterior; rótulos em caixa alta e menores */
-.card .card-value{font-family:"Public Sans",system-ui,sans-serif}
+.card .card-value{font-family:"Inter",system-ui,sans-serif}
 .card .card-label,.card.highlight .card-label{text-transform:uppercase;letter-spacing:.03em;font-size:.82rem;line-height:1.5}
 .top nav a,.top nav a:not(.active),.top nav a.active{padding-top:7px;padding-bottom:7px;font-size:.84rem}
 /* Tabela "Precisa de atenção": respiro entre a etiqueta de erro e a descrição; botão de nova tentativa */
@@ -138,3 +138,8 @@ input.glass-field::placeholder{color:rgba(234,242,247,.6)}
 input.glass-field:focus{border-color:rgba(255,255,255,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 3px rgba(159,211,242,.2)}
 td.rule-cell{text-transform:uppercase;letter-spacing:.03em;font-size:.82rem}
 td.cnpj-cell{white-space:nowrap}
+
+/* nomes legíveis nas tabelas: branco-gelo, sem sublinhado (azul + sublinhado só no hover) */
+td a,li>a{color:#F4F8FA;font-weight:500;text-decoration:none}
+td a:hover,li>a:hover{color:var(--brand);text-decoration:underline}
+body{font-feature-settings:"tnum" 1,"cv11" 1}
