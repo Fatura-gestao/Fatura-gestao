@@ -5,6 +5,7 @@ import { configFromEnv, createSupabaseApi } from "./api/supabase";
 import "@fontsource/source-sans-3/400.css";
 import "@fontsource/source-sans-3/500.css";
 import "@fontsource/source-sans-3/700.css";
+import "@fontsource/source-sans-3/800.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 import "./styles.css";

@@ -227,3 +227,4 @@ h2:has(>.h-icon){display:flex;align-items:center;gap:10px}.h-icon{color:var(--wa
 /* coluna fixa do cliente: tom mais escuro e acinzentado */
 .scroll-wrap th:first-child,.scroll-wrap td:first-child{
   background:linear-gradient(90deg,rgba(255,255,255,.1),rgba(255,255,255,.03)),#2a3841}
+.card.highlight .card-value{font-weight:800}
