@@ -29,7 +29,7 @@ export default function Dashboard() {
       </div>
       <Section title="Precisa de atenção">
         {attention.length === 0 ? <p className="muted">Nada com erro. ✓</p> : (
-          <div className="table-wrap"><table><thead><tr><th>Cliente</th><th>Competência</th><th>Erro</th><th>Tentativas</th><th></th></tr></thead><tbody>
+          <div className="table-wrap"><table className="attn"><thead><tr><th>Cliente</th><th>Competência</th><th>Erro</th><th>Tentativas</th><th></th></tr></thead><tbody>
             {attention.map((e) => (
               <tr key={e.id}>
                 <td><Link to={`/execucoes/${e.id}`}>{e.client_name}</Link></td>

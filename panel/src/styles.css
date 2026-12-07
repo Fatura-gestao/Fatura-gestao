@@ -119,3 +119,9 @@ button.retry{padding:7px 18px;font-size:.88rem;white-space:nowrap}
 button.retry,button.secondary.retry{background:linear-gradient(135deg,#3E8E6B,#3F7FA6);color:#fff;border-color:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 8px rgba(0,0,0,.25)}
 /* "Tentar novamente": versão translúcida (vidro), combinando com os blocos */
 button.retry,button.secondary.retry{background:linear-gradient(135deg,rgba(62,142,107,.42),rgba(63,127,166,.42));border-color:rgba(255,255,255,.3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+/* "Tentar novamente": hover só com leve clareada */
+button.retry:hover:not(:disabled){filter:brightness(1.1)}
+/* Tabela "Precisa de atenção": linha de títulos sombreada */
+table.attn thead th{background:rgba(0,0,0,.22);border-bottom-color:transparent}
+table.attn thead th:first-child{border-top-left-radius:10px;border-bottom-left-radius:10px}
+table.attn thead th:last-child{border-top-right-radius:10px;border-bottom-right-radius:10px}
