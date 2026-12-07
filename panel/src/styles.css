@@ -108,3 +108,7 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 .card .card-value,.card .card-label,.top nav a{font-family:"JetBrains Mono",ui-monospace,monospace}
 .top nav a{letter-spacing:.02em;font-size:.78rem}
 .top nav a:not(.active){padding-top:7.5px;padding-bottom:6.5px}
+/* Indicadores: números na fonte anterior; rótulos em caixa alta e menores */
+.card .card-value{font-family:"Public Sans",system-ui,sans-serif}
+.card .card-label,.card.highlight .card-label{text-transform:uppercase;letter-spacing:.03em;font-size:.82rem;line-height:1.5}
+.top nav a,.top nav a:not(.active),.top nav a.active{padding-top:7px;padding-bottom:7px;font-size:.84rem}
