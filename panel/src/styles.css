@@ -123,5 +123,7 @@ button.retry,button.secondary.retry{background:linear-gradient(135deg,rgba(62,14
 button.retry:hover:not(:disabled){filter:brightness(1.1)}
 /* Tabela "Precisa de atenção": linha de títulos sombreada */
 table.attn thead th{background:rgba(0,0,0,.22);border-bottom-color:transparent}
-table.attn thead th:first-child{border-top-left-radius:10px;border-bottom-left-radius:10px}
-table.attn thead th:last-child{border-top-right-radius:10px;border-bottom-right-radius:10px}
+/* Faixa de títulos encosta nas laterais do bloco (sem cantos arredondados soltos) */
+.attn-wrap{margin-left:-20px;margin-right:-20px}
+table.attn th:first-child,table.attn td:first-child{padding-left:20px}
+table.attn th:last-child,table.attn td:last-child{padding-right:20px}
