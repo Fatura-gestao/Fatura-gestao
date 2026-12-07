@@ -176,3 +176,19 @@ td button{white-space:nowrap}
 /* texto ~1px acima do centro (métrica da fonte): empurra para baixo sem mudar a altura */
 .page button:not(.link),.login button{padding-top:9px;padding-bottom:7px}
 .page button.retry{padding-top:8px;padding-bottom:6px}
+
+/* Tabela larga (Execuções): barra de rolagem visível, sombras laterais e 1ª coluna fixa */
+.scroll-wrap{overflow-x:auto;
+  --sh-l:rgba(0,0,0,0);--sh-r:rgba(0,0,0,0);
+  background-image:none}
+.scroll-wrap::-webkit-scrollbar{height:10px}
+.scroll-wrap::-webkit-scrollbar-track{background:rgba(255,255,255,.08);border-radius:999px}
+.scroll-wrap::-webkit-scrollbar-thumb{background:rgba(159,211,242,.55);border-radius:999px}
+.scroll-wrap.sh-r{box-shadow:inset -34px 0 26px -22px rgba(0,0,0,.65)}
+.scroll-wrap.sh-l{box-shadow:inset 34px 0 26px -22px rgba(0,0,0,.65)}
+.scroll-wrap.sh-l.sh-r{box-shadow:inset 34px 0 26px -22px rgba(0,0,0,.65),inset -34px 0 26px -22px rgba(0,0,0,.65)}
+.scroll-wrap th:first-child,.scroll-wrap td:first-child{position:sticky;left:0;z-index:1;background:rgba(39,64,80,.96)}
+.scroll-wrap.sh-l th:first-child,.scroll-wrap.sh-l td:first-child{box-shadow:6px 0 10px -6px rgba(0,0,0,.55)}
+.page>.scroll-wrap{padding-left:0;padding-right:0;padding-bottom:6px}
+.scroll-wrap th:first-child,.scroll-wrap td:first-child{background:#314957;padding-left:16px}
+.scroll-wrap th:last-child,.scroll-wrap td:last-child{padding-right:16px}

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { formatCompetency } from "@/lib/dates/calendar";
 import type { ArtifactRow } from "../api/types";
-import { ErrorMsg, Loading, Section, StatusBadge } from "../components";
+import { ErrorMsg, Loading, ScrollTable, Section, StatusBadge } from "../components";
 import { useAction, useApp, useIsAdmin, useLoad } from "../ctx";
 import { STATE_PT, fmtBytes, fmtDateTime, fmtDuration, fmtTime, stepLabel } from "../format";
 
@@ -28,7 +28,7 @@ export default function Executions({ errorsOnly = false }: { errorsOnly?: boolea
       {act.banner}
       {loading && !data ? <Loading /> : <ErrorMsg text={error} />}
       {data && (
-        <div className="table-wrap"><table>
+        <ScrollTable><table>
           <thead><tr><th>Cliente</th><th>Competência</th><th>Data</th><th>XMLs encontrados</th><th>Baixados</th><th>Enviados</th><th>Status</th>{errorsOnly && <th>Erro</th>}<th>E-mail</th><th>Tentativas</th><th></th></tr></thead>
           <tbody>
             {rows.map((e) => (
@@ -45,7 +45,7 @@ export default function Executions({ errorsOnly = false }: { errorsOnly?: boolea
               </tr>
             ))}
             {rows.length === 0 && <tr><td colSpan={11} className="muted">{errorsOnly ? "Nenhum erro. ✓" : "Nenhuma execução encontrada."}</td></tr>}
-          </tbody></table></div>
+          </tbody></table></ScrollTable>
       )}
     </>
   );
