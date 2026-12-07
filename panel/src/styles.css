@@ -1,3 +1,4 @@
+@font-face{font-family:"Telegraf";font-weight:700;font-style:normal;font-display:swap;src:local("Telegraf Bold"),local("Telegraf-Bold"),url("/fonts/telegraf-bold.woff2") format("woff2")}
 :root{color-scheme:dark;--bg:#171C1E;--block:#213B4B;--block-2:#1b3342;--fg:#EAF2F7;--muted:#A9C2D1;--line:rgba(255,255,255,.14);--brand:#9FD3F2;--ok:#7BE3AC;--bad:#FF9E97;--warn:#FFD98A;--top:#171C1E;--field:#162630;--ring:#9FD3F2}
 *{box-sizing:border-box}
 html{font-size:100%}
@@ -8,8 +9,9 @@ h1,h2,h3{font-family:"Public Sans",system-ui,sans-serif;font-weight:700;letter-s
 h1{font-size:2rem;margin:.4rem 0 1rem}h2{font-size:1.3rem;margin:0}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#E7E7E7;color:#213B4B;padding:8px 10px 8px 22px;margin:14px 20px 0;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:1460px}
 @media (min-width:1500px){.top{margin-left:auto;margin-right:auto;width:calc(100% - 40px)}}
-.top>strong{font-weight:700;font-size:1.1rem;color:#171C1E;padding-right:10px;letter-spacing:-.01em}
-.top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Aileron","Public Sans",system-ui,sans-serif;font-weight:700;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
+.top>strong,.brand-title{font-family:"Telegraf","Public Sans",system-ui,sans-serif;font-weight:700}
+.top>strong{font-size:1.1rem;color:#171C1E;padding-right:10px;letter-spacing:-.01em}
+.top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Open Sauce Sans","Public Sans",system-ui,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.82rem;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
 .who{display:flex;gap:10px;align-items:center;font-size:.9rem;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere;color:#2C546D}
 .page{max-width:1500px;margin:0 auto;padding:20px}
 section,.panel-box,.card{background:var(--block);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
