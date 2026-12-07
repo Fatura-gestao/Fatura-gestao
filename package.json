@@ -28,8 +28,8 @@
     "admin:create": "tsx --env-file-if-exists=.env scripts/create-admin.ts"
   },
   "dependencies": {
-    "@fontsource/open-sauce-sans": "5.3.0",
     "@fontsource/public-sans": "5.3.0",
+    "@fontsource/roboto": "5.3.0",
     "@supabase/supabase-js": "^2.120.0",
     "fflate": "^0.8.3",
     "nodemailer": "^10.6.1",

@@ -11,7 +11,7 @@ h1{font-size:2rem;margin:.4rem 0 1rem}h2{font-size:1.3rem;margin:0}
 @media (min-width:1500px){.top{margin-left:auto;margin-right:auto;width:calc(100% - 40px)}}
 .top>strong,.brand-title{font-family:"Telegraf","Public Sans",system-ui,sans-serif;font-weight:800}
 .top>strong{font-size:1.1rem;color:#171C1E;padding-right:10px;letter-spacing:-.01em}
-.top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Open Sauce Sans","Public Sans",system-ui,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.82rem;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
+.top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Roboto","Public Sans",system-ui,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.82rem;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
 .who{display:flex;gap:10px;align-items:center;font-size:.9rem;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere;color:#2C546D}
 .page{max-width:1500px;margin:0 auto;padding:20px}
 section,.panel-box,.card{background:var(--block);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
