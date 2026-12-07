@@ -43,7 +43,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 .timeline{list-style:none;margin:0;padding:0}.timeline li{padding:3px 0}.tl-ico{display:inline-block;width:1.4em}.tl-SUCCESS .tl-ico{color:var(--ok)}.tl-FAILED .tl-ico{color:var(--bad)}
 .logs{background:#111A1F;color:#CFE0EA;padding:12px;border-radius:12px;overflow:auto;max-height:320px;font-size:.78rem;border:1px solid var(--line)}
 .menu-btn{display:none}
-@media (max-width:1150px){
+@media (max-width:1200px){
 .top{border-radius:28px;padding:8px 8px 8px 20px;margin:12px auto 0;gap:0}
 .top>strong{flex:1}
 .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;color:#fff}
@@ -77,3 +77,10 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{
 .top nav a.active{font-weight:700;color:#EAF2F7;background:linear-gradient(135deg,#49728C,#323E4B);border-color:rgba(255,255,255,.2);display:inline-flex;align-items:center;gap:8px;transition:filter .15s}
 .top nav a.active:hover{filter:brightness(1.35);color:#fff;background:linear-gradient(135deg,#49728C,#323E4B)}
 .top nav a.active::after{content:"";width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;flex:none}
+.top nav a{display:inline-flex;align-items:center;line-height:1.2}
+.top nav a:not(.active){padding-top:8px;padding-bottom:6px}
+/* Sem quebra de linha no menu: e-mail/papel menores e botões sempre numa linha */
+.who{font-size:.76rem;gap:8px;flex-wrap:nowrap}.who small{font-size:.66rem}
+.top nav{flex-wrap:nowrap;white-space:nowrap}
+.top nav a{padding-left:13px;padding-right:13px}
+@media (min-width:1201px){.top{padding-right:8px}}
