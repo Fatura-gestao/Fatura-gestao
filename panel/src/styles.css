@@ -100,3 +100,5 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 /* Indicadores do Painel: rótulos maiores e mais destacados */
 .card-label{font-size:1rem;color:#F1F6F9;margin-top:2px}
 .card.highlight .card-label{text-transform:uppercase;letter-spacing:.07em;font-size:.95rem;color:#fff}
+.card.highlight .card-label{letter-spacing:.02em}
+.who{color:#6F8797}.who small{color:#7F95A3}
