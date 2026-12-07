@@ -148,3 +148,22 @@ small.sub-note{display:block;margin-top:2px;line-height:1.3;white-space:nowrap}
 /* células centralizadas na vertical em todas as tabelas */
 table th,table td{vertical-align:middle}
 table{font-size:.945rem}
+
+/* Efeito vidro em todos os botões e campos (exceto menu do topo) */
+.page button:not(.link):not(.retry),.login button{
+  background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.07)),rgba(73,114,140,.32);
+  border:1px solid rgba(255,255,255,.28);color:#fff;
+  -webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.page button.secondary:not(.retry){background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(33,55,69,.22)}
+.page button:hover:not(:disabled):not(.link):not(.retry),.login button:hover:not(:disabled){filter:brightness(1.12)}
+.page input:not([type=checkbox]):not([type=radio]):not([type=file]),.page select,.login input{
+  background:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.03)),rgba(33,55,69,.2);
+  border:1px solid rgba(255,255,255,.28);color:#fff;
+  -webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(0,0,0,.18)}
+.page input::placeholder,.login input::placeholder{color:rgba(234,242,247,.6)}
+.page input:focus,.page select:focus,.login input:focus{border-color:rgba(255,255,255,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 3px rgba(159,211,242,.2)}
+.page select option{background:#1b2f3a;color:#EAF2F7}
+.page input[type=file]::file-selector-button{font:inherit;font-weight:700;color:#fff;cursor:pointer;margin-right:10px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(33,55,69,.22)}
+td button{white-space:nowrap}
