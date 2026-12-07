@@ -56,3 +56,21 @@ export const AlertIcon = () => (
     <path d="M12 17h.01" />
   </svg>
 );
+
+/** Contagem rápida de 0 até o valor, toda vez que o componente aparece. Sem animação se o usuário reduz movimento. */
+export function CountUp({ to, ms = 900 }: { to: number; ms?: number }) {
+  const canAnimate = typeof window !== "undefined" && typeof window.matchMedia === "function" && typeof window.requestAnimationFrame === "function"
+    && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && to > 0;
+  const [n, setN] = useState(canAnimate ? 0 : to);
+  useEffect(() => {
+    if (!canAnimate) { setN(to); return; }
+    const t0 = performance.now();
+    let raf = requestAnimationFrame(function tick(now) {
+      const p = Math.min(1, (now - t0) / ms);
+      setN(Math.round(to * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [to, ms, canAnimate]);
+  return <span style={{ fontVariantNumeric: "tabular-nums" }}>{n}</span>;
+}
