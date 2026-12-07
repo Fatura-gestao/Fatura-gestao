@@ -4,7 +4,6 @@ import { App } from "./App";
 import { configFromEnv, createSupabaseApi } from "./api/supabase";
 import "@fontsource/public-sans/400.css";
 import "@fontsource/public-sans/700.css";
-import "@fontsource/roboto/700.css";
 import "./styles.css";
 
 const cfg = configFromEnv(import.meta.env as Record<string, string | undefined>);
