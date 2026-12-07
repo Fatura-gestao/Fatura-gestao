@@ -192,3 +192,14 @@ td button{white-space:nowrap}
 .page>.scroll-wrap{padding-left:0;padding-right:0;padding-bottom:6px}
 .scroll-wrap th:first-child,.scroll-wrap td:first-child{background:#314957;padding-left:16px}
 .scroll-wrap th:last-child,.scroll-wrap td:last-child{padding-right:16px}
+
+/* barra de rolagem também em cima: o container externo não rola, só os dois internos (sincronizados) */
+.page>.scroll-wrap{overflow:visible;padding-top:0;padding-bottom:0}
+.scroll-top,.scroll-inner{overflow-x:auto}
+.scroll-top{padding:6px 0 4px}
+.scroll-top[hidden]{display:none}
+.scroll-top::-webkit-scrollbar,.scroll-inner::-webkit-scrollbar{height:10px}
+.scroll-top::-webkit-scrollbar-track,.scroll-inner::-webkit-scrollbar-track{background:rgba(255,255,255,.08);border-radius:999px}
+.scroll-top::-webkit-scrollbar-thumb,.scroll-inner::-webkit-scrollbar-thumb{background:rgba(159,211,242,.55);border-radius:999px}
+.scroll-inner{padding:6px 0 6px}
+.scroll-wrap{border-radius:16px}

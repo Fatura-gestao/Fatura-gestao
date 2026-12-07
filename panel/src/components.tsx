@@ -14,20 +14,34 @@ export const Section = ({ title, children, right, className }: { title: string; 
   <section className={className}><div className="sec-head"><h2>{title}</h2>{right}</div>{children}</section>
 );
 
-/** Tabela larga: rolagem lateral visível, sombras nas bordas que indicam mais conteúdo e 1ª coluna fixa. */
+/** Tabela larga: barra de rolagem lateral em cima e embaixo, sombras nas bordas e 1ª coluna fixa. */
 export function ScrollTable({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [sh, setSh] = useState({ l: false, r: false });
+  const inner = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const [sh, setSh] = useState({ l: false, r: false, w: 0 });
+  const syncing = useRef(false);
   const update = useCallback(() => {
-    const el = ref.current;
+    const el = inner.current;
     if (!el) return;
-    const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-    setSh((s) => (s.l === l && s.r === r ? s : { l, r }));
+    const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2, w = el.scrollWidth;
+    setSh((s) => (s.l === l && s.r === r && s.w === w ? s : { l, r, w }));
   }, []);
   useEffect(() => {
     update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   });
-  return <div ref={ref} onScroll={update} className={`table-wrap scroll-wrap${sh.l ? " sh-l" : ""}${sh.r ? " sh-r" : ""}`}>{children}</div>;
+  const from = (a: HTMLDivElement | null, b: HTMLDivElement | null) => {
+    if (!a || !b) return;
+    if (syncing.current) { syncing.current = false; return; }
+    if (b.scrollLeft !== a.scrollLeft) { syncing.current = true; b.scrollLeft = a.scrollLeft; }
+    update();
+  };
+  const scrollable = sh.l || sh.r;
+  return (
+    <div className={`table-wrap scroll-wrap${sh.l ? " sh-l" : ""}${sh.r ? " sh-r" : ""}`}>
+      <div ref={top} className="scroll-top" hidden={!scrollable} aria-hidden="true" onScroll={() => from(top.current, inner.current)}><div style={{ width: sh.w, height: 1 }} /></div>
+      <div ref={inner} className="scroll-inner" onScroll={() => from(inner.current, top.current)}>{children}</div>
+    </div>
+  );
 }
