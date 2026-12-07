@@ -42,7 +42,7 @@ export default function Clients() {
             <tr key={c.id} className={c.active ? "" : "inactive"}>
               <td><Link to={`/clientes/${c.id}`}>{c.name}</Link></td>
               <td className="cnpj-cell">{fmtCnpj(c.cnpj)}</td>
-              <td>{c.recipient_source === "REMOTE_PREFERRED" && c.remote_accountant_email ? <>{c.remote_accountant_email} <small className="muted">(do sistema do cliente)</small></> : c.accounting_email ?? <span className="muted">—</span>}</td>
+              <td>{c.recipient_source === "REMOTE_PREFERRED" && c.remote_accountant_email ? <>{c.remote_accountant_email}<small className="muted sub-note">(do sistema do cliente)</small></> : c.accounting_email ?? <span className="muted">—</span>}</td>
               <td>{c.active ? "Ativo" : "Inativo"}</td>
               <td>{c.last_execution ? <><StatusBadge status={c.last_execution.status} stage={c.last_execution.stage} totalFiles={c.last_execution.total_files} /> <small>{formatCompetency({ year: c.last_execution.competency_year, month: c.last_execution.competency_month })}</small></> : <span className="muted">nunca</span>}</td>
               <td className="rule-cell">{c.send_month_offset === null ? <span className="warn-text">não definida</span> : "definida"}</td>
