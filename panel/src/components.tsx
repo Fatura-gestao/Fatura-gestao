@@ -10,6 +10,6 @@ export const ErrorMsg = ({ text }: { text?: string }) => (text ? <div role="aler
 export const Card = ({ label, value, tone }: { label: string; value: ReactNode; tone?: "warn" | "bad" | "good" | "highlight" }) => (
   <div className={`card ${tone ?? ""}`}><div className="card-value">{value}</div><div className="card-label">{label}</div></div>
 );
-export const Section = ({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) => (
-  <section><div className="sec-head"><h2>{title}</h2>{right}</div>{children}</section>
+export const Section = ({ title, children, right, className }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) => (
+  <section className={className}><div className="sec-head"><h2>{title}</h2>{right}</div>{children}</section>
 );

@@ -121,9 +121,7 @@ button.retry,button.secondary.retry{background:linear-gradient(135deg,#3E8E6B,#3
 button.retry,button.secondary.retry{background:linear-gradient(135deg,rgba(62,142,107,.42),rgba(63,127,166,.42));border-color:rgba(255,255,255,.3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 8px rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.35)}
 /* "Tentar novamente": hover só com leve clareada */
 button.retry:hover:not(:disabled){filter:brightness(1.1)}
-/* Tabela "Precisa de atenção": linha de títulos sombreada */
-table.attn thead th{background:rgba(0,0,0,.22);border-bottom-color:transparent}
-/* Faixa de títulos encosta nas laterais do bloco (sem cantos arredondados soltos) */
-.attn-wrap{margin-left:-20px;margin-right:-20px}
-table.attn th:first-child,table.attn td:first-child{padding-left:20px}
-table.attn th:last-child,table.attn td:last-child{padding-right:20px}
+/* Bloco "Precisa de atenção": o título fica dentro da faixa sombreada, unida ao bloco */
+section.band-head>.sec-head{margin:-16px -20px 10px;padding:14px 20px;background:rgba(0,0,0,.22);border-radius:15px 15px 0 0}
+/* E-mail/papel com respiro antes do botão Sair */
+.who button{margin-left:12px}
