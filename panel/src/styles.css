@@ -58,3 +58,6 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 .file-btn{display:inline-block;margin-top:4px;cursor:pointer;color:var(--brand);font-size:.9em}
 .file-btn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 @media (min-width:721px){.top>strong{font-size:1.5rem}}
+/* Listas e formulários soltos na página também ficam em bloco */
+.page>.table-wrap,.page>.filters,.page>form.actions{background:var(--block);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.page>.table-wrap{padding:6px 16px}.page>.filters,.page>form.actions{padding:14px 16px;margin:12px 0}
