@@ -3,7 +3,7 @@
 @font-face{font-family:"Telegraf";font-weight:800;font-style:normal;font-display:swap;src:url("/fonts/telegraf-ultrabold.woff2") format("woff2")}
 :root{color-scheme:dark;--bg:#171C1E;--block:#213745;--block-2:#1b2f3a;--fg:#EAF2F7;--muted:#A9C2D1;--line:rgba(255,255,255,.14);--brand:#9FD3F2;--ok:#7BE3AC;--bad:#FF9E97;--warn:#FFD98A;--top:#171C1E;--field:#162630;--ring:#9FD3F2}
 *{box-sizing:border-box}
-html{font-size:100%}
+html{font-size:105%}
 body{margin:0;font-family:"Source Sans 3",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-weight:400;background:var(--bg);color:var(--fg);line-height:1.5;-webkit-font-smoothing:antialiased}
 b,strong,th,dt,legend{font-weight:400}
 a{color:var(--brand);text-underline-offset:3px}a:hover{color:#fff}
