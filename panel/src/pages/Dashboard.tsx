@@ -34,9 +34,9 @@ export default function Dashboard() {
               <tr key={e.id}>
                 <td><Link to={`/execucoes/${e.id}`}>{e.client_name}</Link></td>
                 <td>{formatCompetency({ year: e.competency_year, month: e.competency_month })}</td>
-                <td><StatusBadge status={e.status} stage={e.stage} /> {e.error_message}</td>
+                <td className="err-cell"><StatusBadge status={e.status} stage={e.stage} /> {e.error_message}</td>
                 <td>{e.attempt}/{e.max_attempts}</td>
-                <td>{admin && <button disabled={act.busy} onClick={() => act.run(() => api.retry(e.id), "Nova tentativa colocada na fila.", reload)}>Tentar novamente</button>}</td>
+                <td>{admin && <button className="secondary retry" disabled={act.busy} onClick={() => act.run(() => api.retry(e.id), "Nova tentativa colocada na fila.", reload)}>Tentar novamente</button>}</td>
               </tr>
             ))}
           </tbody></table></div>

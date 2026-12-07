@@ -112,3 +112,6 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 .card .card-value{font-family:"Public Sans",system-ui,sans-serif}
 .card .card-label,.card.highlight .card-label{text-transform:uppercase;letter-spacing:.03em;font-size:.82rem;line-height:1.5}
 .top nav a,.top nav a:not(.active),.top nav a.active{padding-top:7px;padding-bottom:7px;font-size:.84rem}
+/* Tabela "Precisa de atenção": respiro entre a etiqueta de erro e a descrição; botão de nova tentativa */
+.err-cell .badge{margin-right:12px}
+button.retry{padding:7px 18px;font-size:.88rem;white-space:nowrap}
