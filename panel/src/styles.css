@@ -137,3 +137,4 @@ input.glass-field{background:linear-gradient(rgba(255,255,255,.1),rgba(255,255,2
 input.glass-field::placeholder{color:rgba(234,242,247,.6)}
 input.glass-field:focus{border-color:rgba(255,255,255,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 3px rgba(159,211,242,.2)}
 td.rule-cell{text-transform:uppercase;letter-spacing:.03em;font-size:.82rem}
+td.cnpj-cell{white-space:nowrap}
