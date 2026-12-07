@@ -223,3 +223,7 @@ td button{white-space:nowrap}
   background:linear-gradient(90deg,rgba(255,255,255,.15),rgba(255,255,255,.05)),#2f5368}
 .page>.scroll-wrap{overflow:hidden;padding-top:0}
 h2:has(>.h-icon){display:flex;align-items:center;gap:10px}.h-icon{color:var(--warn);flex:none}
+
+/* coluna fixa do cliente: tom mais escuro e acinzentado */
+.scroll-wrap th:first-child,.scroll-wrap td:first-child{
+  background:linear-gradient(90deg,rgba(255,255,255,.1),rgba(255,255,255,.03)),#2a3841}
