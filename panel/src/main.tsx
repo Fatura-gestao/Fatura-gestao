@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { configFromEnv, createSupabaseApi } from "./api/supabase";
+import "@fontsource/great-vibes";
 import "./styles.css";
 
 const cfg = configFromEnv(import.meta.env as Record<string, string | undefined>);

@@ -28,3 +28,8 @@ label{display:flex;flex-direction:column;gap:3px;font-size:.88rem;color:#344054}
 .file-btn{display:inline-block;margin-top:4px;cursor:pointer;color:var(--link,#1d4e89);font-size:.9em}
 .file-btn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 button.link{background:none;border:0;color:var(--bad,#b3261e);text-decoration:underline;cursor:pointer;padding:0 0 0 6px;font-size:.85em}
+/* Texto maior (11 → 14, ~27%) e títulos em letra cursiva */
+html{font-size:127%}.page{max-width:1500px}
+h1,h2,.top>strong{font-family:"Great Vibes",cursive;font-weight:400;letter-spacing:.01em;line-height:1.15}
+h1{font-size:2.6rem}h2{font-size:1.75rem}.top>strong{font-size:1.9rem;padding-right:8px}
+.who{flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
