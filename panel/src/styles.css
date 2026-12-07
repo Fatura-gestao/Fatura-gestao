@@ -10,7 +10,7 @@ h1{font-size:2rem;margin:.4rem 0 1rem}h2{font-size:1.3rem;margin:0}
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:#E7E7E7;color:#213B4B;padding:8px 10px 8px 22px;margin:14px 20px 0;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:1460px}
 @media (min-width:1500px){.top{margin-left:auto;margin-right:auto;width:calc(100% - 40px)}}
 .top>strong,.brand-title{font-family:"Telegraf","Public Sans",system-ui,sans-serif;font-weight:800}
-.top>strong{font-size:1.65rem;line-height:1.1;color:#171C1E;padding-right:10px;letter-spacing:-.01em}
+.top>strong{font-size:3.3rem;line-height:1.1;color:#171C1E;padding-right:10px;letter-spacing:-.01em}
 .top nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}.top nav a{font-family:"Open Sauce Sans","Public Sans",system-ui,sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:.82rem;color:#2C546D;text-decoration:none;padding:7px 16px;border-radius:999px;transition:background .15s,color .15s}.top nav a:hover{background:rgba(33,59,75,.12);color:#171C1E}.top nav a.active{background:#213B4B;color:#fff}
 .who{display:flex;gap:10px;align-items:center;font-size:.9rem;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere;color:#2C546D}
 .page{max-width:1500px;margin:0 auto;padding:20px}
@@ -42,7 +42,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 .timeline{list-style:none;margin:0;padding:0}.timeline li{padding:3px 0}.tl-ico{display:inline-block;width:1.4em}.tl-SUCCESS .tl-ico{color:var(--ok)}.tl-FAILED .tl-ico{color:var(--bad)}
 .logs{background:#111A1F;color:#CFE0EA;padding:12px;border-radius:12px;overflow:auto;max-height:320px;font-size:.78rem;border:1px solid var(--line)}
 .menu-btn{display:none}
-@media (max-width:1240px){
+@media (max-width:1400px){
 .top{border-radius:28px;padding:8px 8px 8px 20px;margin:12px 16px 0;gap:0}
 .top>strong{flex:1}
 .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;color:#fff}
@@ -51,7 +51,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 .top.open nav a{padding:12px 16px}
 .top.open .who{display:flex;padding:10px 12px 8px;justify-content:space-between}
 }
-
+@media (max-width:720px){.top>strong{font-size:1.7rem}}
 @media (max-width:640px){.kv{grid-template-columns:1fr}}
 .inline-form{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
 .inline-form input{min-width:220px}
