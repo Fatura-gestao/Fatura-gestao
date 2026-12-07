@@ -125,3 +125,15 @@ button.retry:hover:not(:disabled){filter:brightness(1.1)}
 section.band-head>.sec-head{margin:-16px -20px 10px;padding:14px 20px;background:rgba(0,0,0,.22);border-radius:15px 15px 0 0}
 /* E-mail/papel com respiro antes do botão Sair */
 .who button{margin-left:12px}
+/* Página Clientes: pesquisa e botões do topo em vidro, regra de envio em caixa alta */
+.glass-actions button,.glass-actions button.secondary,input.glass-field{
+  background:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.05)),rgba(33,55,69,.22);
+  border:1px solid rgba(255,255,255,.28);color:#fff;
+  -webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 14px rgba(0,0,0,.18);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.glass-actions button:hover:not(:disabled){filter:brightness(1.12)}
+.glass-actions button:not(.secondary){background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.07)),rgba(73,114,140,.32)}
+input.glass-field{background:linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.03)),rgba(33,55,69,.2);text-shadow:none}
+input.glass-field::placeholder{color:rgba(234,242,247,.6)}
+input.glass-field:focus{border-color:rgba(255,255,255,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 3px rgba(159,211,242,.2)}
+td.rule-cell{text-transform:uppercase;letter-spacing:.03em;font-size:.82rem}

@@ -30,11 +30,11 @@ export default function Clients() {
   }, [data, q]);
   return (
     <>
-      <div className="sec-head"><h1>Clientes</h1>{admin && <span><button className="secondary" disabled={act.busy} title="Coloca na fila a coleta do mês anterior de todos os clientes que ainda não têm esse mês coletado" onClick={collectAll}>Coletar todos (mês anterior)</button> <button className="secondary" disabled={act.busy} title="Entra no sistema de cada cliente e lê o e-mail em Dados do contador" onClick={() => act.run(() => api.requestTestAll(), "Leitura colocada na fila: rode o worker no GitHub (ou aguarde o próximo ciclo). O e-mail do contador aparece na lista quando terminar.", reload)}>Buscar dados do contador</button> <button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
+      <div className="sec-head"><h1>Clientes</h1>{admin && <span className="glass-actions"><button className="secondary" disabled={act.busy} title="Coloca na fila a coleta do mês anterior de todos os clientes que ainda não têm esse mês coletado" onClick={collectAll}>Coletar todos (mês anterior)</button> <button className="secondary" disabled={act.busy} title="Entra no sistema de cada cliente e lê o e-mail em Dados do contador" onClick={() => act.run(() => api.requestTestAll(), "Leitura colocada na fila: rode o worker no GitHub (ou aguarde o próximo ciclo). O e-mail do contador aparece na lista quando terminar.", reload)}>Buscar dados do contador</button> <button className="secondary" onClick={() => setShowImport((v) => !v)}>{showImport ? "Fechar importação" : "Importar planilha"}</button> <button onClick={() => setShowNew((v) => !v)}>{showNew ? "Fechar" : "+ Novo cliente"}</button></span>}</div>
       {act.banner}
       {showImport && admin && <ImportClients existing={existing} onDone={reload} />}
       {showNew && admin && <NewClient />}
-      <input className="search" placeholder="Pesquisar cliente (nome, CNPJ ou e-mail)…" aria-label="Pesquisar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search glass-field" placeholder="Pesquisar cliente (nome, CNPJ ou e-mail)…" aria-label="Pesquisar cliente" value={q} onChange={(e) => setQ(e.target.value)} />
       {loading && !data ? <Loading /> : <ErrorMsg text={error} />}
       {data && (
         <div className="table-wrap"><table><thead><tr><th>Nome</th><th>CPF/CNPJ</th><th>E-mail da contabilidade</th><th>Status</th><th>Última execução</th><th>Regra de envio</th></tr></thead><tbody>
@@ -45,7 +45,7 @@ export default function Clients() {
               <td>{c.recipient_source === "REMOTE_PREFERRED" && c.remote_accountant_email ? <>{c.remote_accountant_email} <small className="muted">(do sistema do cliente)</small></> : c.accounting_email ?? <span className="muted">—</span>}</td>
               <td>{c.active ? "Ativo" : "Inativo"}</td>
               <td>{c.last_execution ? <><StatusBadge status={c.last_execution.status} stage={c.last_execution.stage} totalFiles={c.last_execution.total_files} /> <small>{formatCompetency({ year: c.last_execution.competency_year, month: c.last_execution.competency_month })}</small></> : <span className="muted">nunca</span>}</td>
-              <td>{c.send_month_offset === null ? <span className="warn-text">não definida</span> : "definida"}</td>
+              <td className="rule-cell">{c.send_month_offset === null ? <span className="warn-text">não definida</span> : "definida"}</td>
             </tr>
           ))}
           {list.length === 0 && <tr><td colSpan={6} className="muted">Nenhum cliente encontrado.</td></tr>}
