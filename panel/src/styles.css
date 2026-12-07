@@ -104,3 +104,7 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{bor
 .who{color:#6F8797}.who small{color:#7F95A3}
 .msg{font-size:.9rem}
 .card.highlight .card-label{font-size:1rem;line-height:inherit}
+/* Teste: JetBrains Mono nos indicadores e nos botões do menu */
+.card .card-value,.card .card-label,.top nav a{font-family:"JetBrains Mono",ui-monospace,monospace}
+.top nav a{letter-spacing:.02em;font-size:.78rem}
+.top nav a:not(.active){padding-top:7.5px;padding-bottom:6.5px}
