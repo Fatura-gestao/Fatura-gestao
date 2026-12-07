@@ -173,3 +173,6 @@ td button{white-space:nowrap}
 .page button.teal.teal.teal:hover:not(:disabled){filter:brightness(1.1)}
 /* texto dos botões centralizado na vertical */
 .page button:not(.link),.login button{display:inline-flex;align-items:center;justify-content:center;line-height:1.25}
+/* texto ~1px acima do centro (métrica da fonte): empurra para baixo sem mudar a altura */
+.page button:not(.link),.login button{padding-top:9px;padding-bottom:7px}
+.page button.retry{padding-top:8px;padding-bottom:6px}

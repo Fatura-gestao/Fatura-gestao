@@ -48,12 +48,12 @@ function Row({ p, onSend, onAttach, onRemove, busy, admin }: { p: PendingSend; o
       <td>
         {p.send_queued ? <span className="badge st-RUNNING">Na fila de envio…</span> : admin ? (
           <>
-            <button className="teal" disabled={busy || !r.to} onClick={() => onSend(p)} title={r.to ? `Enviar para ${r.to}` : "Informe um e-mail"}>Enviar</button>{" "}
-            <button className="secondary teal" disabled={busy} onClick={() => setOther((o) => !o)}>{other ? "Fechar" : "Outro e-mail…"}</button>
+            <button disabled={busy || !r.to} onClick={() => onSend(p)} title={r.to ? `Enviar para ${r.to}` : "Informe um e-mail"}>Enviar</button>{" "}
+            <button className="secondary" disabled={busy} onClick={() => setOther((o) => !o)}>{other ? "Fechar" : "Outro e-mail…"}</button>
             {other && (
               <div className="inline-form">
                 <input aria-label={`E-mail de destino para ${p.client_name}`} type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contador@exemplo.com.br, outro@exemplo.com.br" />
-                <button className="teal" disabled={busy || !valid} onClick={() => onSend(p, list.join(", "))}>{list.length > 1 ? `Enviar para estes ${list.length} e-mails` : "Enviar para este e-mail"}</button>
+                <button disabled={busy || !valid} onClick={() => onSend(p, list.join(", "))}>{list.length > 1 ? `Enviar para estes ${list.length} e-mails` : "Enviar para este e-mail"}</button>
                 <small className={bad ? "msg err" : "muted"}>{bad ? "Há e-mail inválido ou repetido (máx. 10)." : "Vários e-mails: separe por vírgula. O 1º recebe e os demais vão em cópia. Vale só para este envio."}</small>
               </div>
             )}
