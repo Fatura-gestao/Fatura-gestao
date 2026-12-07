@@ -39,9 +39,11 @@ export function ScrollTable({ children }: { children: ReactNode }) {
   };
   const scrollable = sh.l || sh.r;
   return (
-    <div className={`table-wrap scroll-wrap${sh.l ? " sh-l" : ""}${sh.r ? " sh-r" : ""}`}>
+    <>
       <div ref={top} className="scroll-top" hidden={!scrollable} aria-hidden="true" onScroll={() => from(top.current, inner.current)}><div style={{ width: sh.w, height: 1 }} /></div>
-      <div ref={inner} className="scroll-inner" onScroll={() => from(inner.current, top.current)}>{children}</div>
-    </div>
+      <div className={`table-wrap scroll-wrap${sh.l ? " sh-l" : ""}${sh.r ? " sh-r" : ""}`}>
+        <div ref={inner} className="scroll-inner" onScroll={() => from(inner.current, top.current)}>{children}</div>
+      </div>
+    </>
   );
 }
