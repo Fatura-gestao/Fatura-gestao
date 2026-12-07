@@ -20,7 +20,7 @@ export default function Dashboard() {
       {s.clients_without_rule > 0 && <div className="msg warn" role="status">⚠ {s.clients_without_rule} cliente(s) ativo(s) sem regra de envio definida: não serão agendados automaticamente.</div>}
       {s.pending_send > 0 && <div className="msg warn pending" role="status">📬 {s.pending_send} cliente(s) com arquivos coletados aguardando o seu comando de envio. <Link to="/envios">Ir para Envios</Link></div>}
       <div className="cards">
-        <Card label="Clientes ativos" value={s.clients_active} />
+        <Card label="Clientes ativos" value={s.clients_active} tone="highlight" />
         <Card label="Processando" value={s.running} />
         <Card label="Na fila" value={s.queued} />
         <Card label="Aguardando envio" value={s.pending_send} tone={s.pending_send ? "warn" : undefined} />

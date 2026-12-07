@@ -7,7 +7,7 @@ export function StatusBadge({ status, stage, totalFiles }: { status: string; sta
 }
 export const Loading = () => <p className="muted">Carregando…</p>;
 export const ErrorMsg = ({ text }: { text?: string }) => (text ? <div role="alert" className="msg err">{text}</div> : null);
-export const Card = ({ label, value, tone }: { label: string; value: ReactNode; tone?: "warn" | "bad" | "good" }) => (
+export const Card = ({ label, value, tone }: { label: string; value: ReactNode; tone?: "warn" | "bad" | "good" | "highlight" }) => (
   <div className={`card ${tone ?? ""}`}><div className="card-value">{value}</div><div className="card-label">{label}</div></div>
 );
 export const Section = ({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) => (

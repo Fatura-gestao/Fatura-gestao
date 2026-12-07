@@ -84,3 +84,6 @@ section,.panel-box,.card,.page>.table-wrap,.page>.filters,.page>form.actions{
 .top nav{flex-wrap:nowrap;white-space:nowrap}
 .top nav a{padding-left:13px;padding-right:13px}
 @media (min-width:1201px){.top{padding-right:8px}}
+/* Destaque: vidro fosco mais claro */
+.card.highlight{background:linear-gradient(rgba(255,255,255,.26),rgba(255,255,255,.12)),rgba(90,145,175,.38);border-color:rgba(255,255,255,.42);box-shadow:0 8px 26px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.3)}
+.card.highlight .card-value{color:#fff}.card.highlight .card-label{color:#E4EEF4}
