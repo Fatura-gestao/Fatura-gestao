@@ -60,3 +60,6 @@ label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;color:var(--mu
 /* Listas e formulários soltos na página também ficam em bloco */
 .page>.table-wrap,.page>.filters,.page>form.actions{background:var(--block);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .page>.table-wrap{padding:6px 16px}.page>.filters,.page>form.actions{padding:14px 16px;margin:12px 0}
+/* Menu fixo no topo, com sombra */
+.top{position:sticky;top:12px;z-index:50;box-shadow:0 10px 28px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3)}
+.top::after{content:"";position:absolute;left:-20px;right:-20px;top:-12px;height:12px;background:var(--bg);z-index:-1;pointer-events:none}
