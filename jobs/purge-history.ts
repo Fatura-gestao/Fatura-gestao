@@ -29,8 +29,7 @@ async function main() {
   try {
     await c.query("begin");
     const del = async (label: string, sql: string) => console.log(`[purge] ${label}: ${(await c.query(sql, [ids])).rowCount}`);
-    await del("e-mails (vínculos)", "delete from email_delivery_artifacts where delivery_id in (select id from email_deliveries where execution_id = any($1))
-      or artifact_id in (select id from artifacts where execution_id = any($1))");
+    await del("e-mails (vínculos)", "delete from email_delivery_artifacts where delivery_id in (select id from email_deliveries where execution_id = any($1)) or artifact_id in (select id from artifacts where execution_id = any($1))");
     await del("e-mails", "delete from email_deliveries where execution_id = any($1)");
     await del("XMLs (livro-razão)", "delete from xml_files where execution_id = any($1)");
     await del("arquivos", "delete from artifacts where execution_id = any($1)");
