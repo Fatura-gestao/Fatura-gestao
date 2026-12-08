@@ -1,7 +1,7 @@
 # Worker online e gratuito: verifica se há trabalho (barato, ~1 min) e, só então, roda o navegador.
-# De hora em hora (~720 min/mês de um total de 2.000 grátis no repositório PRIVADO): a coleta roda nos dias 1–2 (dia 2 = nova tentativa
+# De hora em hora (repositório PÚBLICO: minutos do GitHub Actions gratuitos e sem limite de franquia): a coleta roda nos dias 1–2 (dia 2 = nova tentativa
 # se o dia 1 falhou) e os envios pedidos no painel ("Enviar"/"Enviar todos") saem no ciclo seguinte, sem abrir navegador.
-# Para sair NA HORA: Actions → worker → Run workflow (botão verde).
+# Para sair NA HORA: o botão "Enviar" do painel dispara este workflow (ver docs/DISPARO-NO-CLIQUE.md) ou Actions → worker → Run workflow.
 name: worker
 
 on:
