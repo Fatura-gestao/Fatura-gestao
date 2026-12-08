@@ -84,6 +84,8 @@ export interface PanelApi {
   removeAttachment(attachmentId: string): Promise<void>;
   /** Envia TODAS as competências aguardando. Retorna quantas foram colocadas na fila. */
   requestSendAll(): Promise<number>;
+  /** Dispara o worker do GitHub na hora (opcional; devolve false se não estiver configurado ou falhar). */
+  triggerWorker?(): Promise<boolean>;
   retry(executionId: string): Promise<{ id: string; code: string }>;
   cancel(executionId: string): Promise<"CANCELLED" | "REQUESTED" | "NOOP">;
   downloadUrl(artifact: ArtifactRow): Promise<string>;

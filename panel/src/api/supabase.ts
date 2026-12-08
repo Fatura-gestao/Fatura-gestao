@@ -131,6 +131,15 @@ export function createSupabaseApi(cfg: PanelConfig): PanelApi {
       if (path) await sb.storage.from(bucket).remove([path]); // melhor esforço: o registro já foi baixado
     },
     async requestSendAll() { return Number(await rpc<number>("panel_request_send_all", {})); },
+    async triggerWorker() {
+      try {
+        const { data } = await sb.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return false;
+        const r = await fetch("/api/run-worker", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+        return r.ok;
+      } catch { return false; }
+    },
     async retry(id) { const r = await rpc<{ id: string; code: string }[]>("panel_retry", { p_execution: id }); return r[0]!; },
     async cancel(id) { return rpc<"CANCELLED" | "REQUESTED" | "NOOP">("panel_cancel", { p_execution: id }); },
     async downloadUrl(a) {

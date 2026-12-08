@@ -73,13 +73,16 @@ export default function Envios() {
   if (error || !data) return <ErrorMsg text={error} />;
   const sendable = data.filter((p) => !p.send_queued);
   const send = (p: PendingSend, other?: string) =>
-    act.run(() => api.requestSend(p.client_id, p.year, p.month, other), `Envio de ${p.client_name} colocado na fila. Sai no próximo ciclo (até ~1 hora) — ou na hora, se você rodar o "worker" no GitHub.`, reload);
+    act.run(async () => { await api.requestSend(p.client_id, p.year, p.month, other); return (await api.triggerWorker?.()) ?? false; },
+      `Envio de ${p.client_name} colocado na fila. Sai no próximo ciclo (até ~1 hora) — ou na hora, se você rodar o "worker" no GitHub.`,
+      (fired) => { if (fired) act.setMsg({ kind: "ok", text: `Envio de ${p.client_name} colocado na fila e disparado agora: deve sair em poucos minutos.` }); reload(); });
   const attach = (p: PendingSend, files: File[]) =>
     act.run(async () => { for (const f of files) await api.addAttachment(p.client_id, p.year, p.month, f); }, `${files.length} arquivo(s) anexado(s) ao envio de ${p.client_name}.`, reload);
   const remove = (p: PendingSend, id: string) => act.run(() => api.removeAttachment(id), "Anexo removido.", reload);
   const sendAll = () => {
     if (!window.confirm(`Enviar AGORA os arquivos de ${sendable.length} cliente(s) às respectivas contabilidades?\n\nCada um vai para o e-mail mostrado na tabela.`)) return;
-    act.run(() => api.requestSendAll(), "Envio de todos colocado na fila. Sai no próximo ciclo (até ~1 hora).", reload);
+    act.run(async () => { await api.requestSendAll(); return (await api.triggerWorker?.()) ?? false; }, "Envio de todos colocado na fila. Sai no próximo ciclo (até ~1 hora).",
+      (fired) => { if (fired) act.setMsg({ kind: "ok", text: "Envio de todos colocado na fila e disparado agora: deve sair em poucos minutos." }); reload(); });
   };
   return (
     <>

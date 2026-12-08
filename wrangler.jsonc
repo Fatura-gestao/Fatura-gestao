@@ -1,13 +1,25 @@
 {
-  // Hospedagem do painel (site estático) no Cloudflare Workers.
+  // Hospedagem do painel no Cloudflare Workers: site estático + a rota /api/run-worker (cloudflare/worker.ts).
   // O "deploy" gera o painel (build.command) e publica a pasta dist.
   "name": "fatura-gestao",
+  "main": "cloudflare/worker.ts",
   "compatibility_date": "2025-01-01",
   "build": {
     "command": "npm run build:panel"
   },
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Valores PÚBLICOS (os mesmos do .env.production). O token do GitHub NÃO fica aqui:
+  // crie o segredo GITHUB_DISPATCH_TOKEN no painel do Cloudflare (ver docs/DISPARO-NO-CLIQUE.md).
+  "vars": {
+    "SUPABASE_URL": "https://otcyiahfiocajdptcgsx.supabase.co",
+    "SUPABASE_ANON_KEY": "sb_publishable_DQR4wLSSgtxSB67iUPvWZQ_GcjcW2Jz",
+    "GITHUB_REPO": "Fatura-gestao/Fatura-gestao",
+    "GITHUB_WORKFLOW": "worker.yml",
+    "GITHUB_REF": "main"
   }
 }
