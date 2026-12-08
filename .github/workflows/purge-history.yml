@@ -1,0 +1,28 @@
+# Uso único: limpeza do histórico. Será removido do repositório logo após a execução.
+name: purge-history
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run: { description: "1 = só contar; 0 = apagar", default: "1" }
+permissions:
+  contents: read
+concurrency: { group: worker, cancel-in-progress: false }
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DB_SSL: require
+      STORAGE_DRIVER: supabase
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STORAGE_BUCKET: ${{ secrets.STORAGE_BUCKET }}
+      PURGE_BEFORE: "2026-12-07T03:00:00Z"   # 00:00 de 07/12/2026 em Brasília
+      PURGE_DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx tsx jobs/purge-history.ts
