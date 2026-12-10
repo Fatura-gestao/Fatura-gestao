@@ -9,6 +9,18 @@ export type LoginResult = { environment: RemoteEnvironment | null; company: stri
 
 const joinUrl = (base: string, path: string) => base.replace(/\/+$/, "") + path;
 
+/** Pistas SEM revelar o valor: só diz se há espaço/caractere estranho (comum ao colar a senha). */
+function credentialHints(i: { baseUrl: string; username: string; password: string }): string {
+  const odd = /[^\x21-\x7E]/; // fora do ASCII visível (sem espaço)
+  const h: string[] = [];
+  if (i.username !== i.username.trim()) h.push("usuário com espaço no início/fim");
+  if (/\s/.test(i.username.trim())) h.push("usuário com espaço no meio");
+  if (i.password !== i.password.trim()) h.push("senha com espaço ou quebra de linha no início/fim");
+  if (odd.test(i.password.trim())) h.push("senha com espaço no meio ou caractere fora do padrão");
+  try { h.push(`endereço usado: ${new URL(i.baseUrl).host}`); } catch { /* ignora */ }
+  return h.length ? ` (verifique: ${h.join("; ")})` : "";
+}
+
 /**
  * Login (§9). Só considera "logado" quando o cabeçalho autenticado ("Ambiente: …") aparece —
  * clicar em Login não prova nada. Resultados possíveis:
@@ -48,7 +60,7 @@ export async function login(
   const deadline = Date.now() + input.timeoutMs;
   while (Date.now() < deadline) {
     if (await sel.login.invalidCredentials(page).isVisible().catch(() => false)) {
-      throw new AutomationError("LOGIN_INVALID_CREDENTIALS", "Site informou: credenciais incorretas");
+      throw new AutomationError("LOGIN_INVALID_CREDENTIALS", `Site informou: credenciais incorretas${credentialHints(input)}`);
     }
     if (await sel.login.captcha(page).isVisible().catch(() => false)) {
       throw new AutomationError("MANUAL_AUTH_REQUIRED", "CAPTCHA detectado após o login");
